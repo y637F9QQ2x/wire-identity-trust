@@ -1,0 +1,15 @@
+# Wire-Identity Trust Flagger is a Binary Ninja plugin, not an installable Python distribution.
+# This file only configures the development tools.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -q"
+
+[tool.coverage.run]
+source = ["wire_identity_trust"]
+branch = true
+
+[tool.coverage.report]
+include = ["wire_identity_trust/core/*"]
+fail_under = 90
+show_missing = true
