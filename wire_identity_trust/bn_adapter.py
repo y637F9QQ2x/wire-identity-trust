@@ -78,24 +78,63 @@ def load_fact_file(path: str) -> Dict[str, Any]:
     return data
 
 
-def _callee_names(func: Any) -> List[Tuple[str, Optional[int]]]:
-    """Distinct ``(name, address)`` of the functions ``func`` calls, best-effort and never raising."""
+def _name_at(bv: Any, addr: int) -> str:
+    """The name of what lives at a callee address: its symbol, else its function.  Never raises.
+
+    The symbol comes first because an imported API (an IAT slot or an import thunk)
+    has an ImportAddressSymbol / ImportedFunctionSymbol but usually no Function.
+    """
+    try:
+        symbol = bv.get_symbol_at(addr) if bv is not None else None
+        name = str(getattr(symbol, "name", "") or "") if symbol is not None else ""
+        if name:
+            return name
+    except Exception:
+        pass
+    try:
+        func = bv.get_function_at(addr) if bv is not None else None
+        return str(getattr(func, "name", "") or "") if func is not None else ""
+    except Exception:
+        return ""
+
+
+def _callee_names(bv: Any, func: Any) -> List[Tuple[str, Optional[int]]]:
+    """Distinct ``(name, address)`` of what ``func`` calls, imports included; best-effort and never raising.
+
+    ``Function.callees`` leaves out imported functions (they have no Function
+    object), so the names are resolved from ``Function.callee_addresses`` through the
+    view's symbols.  ``callees`` is only the fallback when the addresses are unavailable.
+    """
     found: List[Tuple[str, Optional[int]]] = []
     seen = set()
+    pairs: List[Tuple[str, Optional[int]]] = []
     try:
-        callees = list(getattr(func, "callees", None) or [])
+        addresses = list(func.callee_addresses)
     except Exception:
-        callees = []
-    for callee in callees:
+        addresses = None
+    if addresses is not None:
+        if bv is None:
+            bv = getattr(func, "view", None)
+        for addr in addresses:
+            if isinstance(addr, int):
+                pairs.append((_name_at(bv, addr), addr))
+    else:
         try:
-            name = str(getattr(callee, "name", "") or "")
-            addr = getattr(callee, "start", None)
+            callees = list(getattr(func, "callees", None) or [])
         except Exception:
-            continue
+            callees = []
+        for callee in callees:
+            try:
+                name = str(getattr(callee, "name", "") or "")
+                addr = getattr(callee, "start", None)
+            except Exception:
+                continue
+            pairs.append((name, addr if isinstance(addr, int) else None))
+    for name, addr in pairs:
         if not name or name in seen:
             continue
         seen.add(name)
-        found.append((name, addr if isinstance(addr, int) else None))
+        found.append((name, addr))
     return found
 
 
@@ -118,7 +157,7 @@ def collect_from_function(bv: Any, func: Any) -> Dict[str, Any]:
         pass
     authz_slice: List[Dict[str, Any]] = []
     impersonation_sites: List[Dict[str, Any]] = []
-    for callee_name, addr in _callee_names(func):
+    for callee_name, addr in _callee_names(bv, func):
         kind = wire_source_api(callee_name)
         if kind is not None:
             authz_slice.append({"node": callee_name, "source_kind": kind, "addr": addr})

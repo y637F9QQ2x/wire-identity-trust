@@ -621,7 +621,18 @@ class Function:
         self._start = start
         self._platform = platform
         self.comments: Dict[int, str] = {}
-        self.callees: List["Function"] = []  # test setup: the functions this one calls
+        self.callee_addresses: List[int] = []  # test setup: start addresses of what this one calls (imports too)
+
+    @property
+    def callees(self) -> List["Function"]:
+        """As the real API: ``callee_addresses`` mapped through ``get_function_at``, imports (no Function) left out."""
+        found = (self._view.get_function_at(addr) for addr in self.callee_addresses)
+        return [func for func in found if func is not None]
+
+    @callees.setter
+    def callees(self, value: List["Function"]) -> None:
+        # Test setup convenience: calling these functions means calling their start addresses.
+        self.callee_addresses = [func.start for func in value]
 
     @property
     def view(self) -> "BinaryView":

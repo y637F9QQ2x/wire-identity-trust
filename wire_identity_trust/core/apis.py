@@ -23,8 +23,12 @@ _IMPERSONATION_APIS: Tuple[str, ...] = (
 )
 #: Wire-identity-source APIs detectable from the call graph alone, each mapped to a core source kind.
 #: A tuple of pairs (not a dict) keeps the core free of module-level mutable state.
+#: rpcrt4.dll exports only the W and A forms (rpcasync.h maps the plain name to one of them with a
+#: macro), so a real binary imports a suffixed name; both suffixed forms are listed explicitly.
 _WIRE_SOURCE_APIS: Tuple[Tuple[str, str], ...] = (
     ("rpcserverinqcallattributes", "client_pid"),
+    ("rpcserverinqcallattributesw", "client_pid"),
+    ("rpcserverinqcallattributesa", "client_pid"),
     ("rpcserverinqcallattributesex", "client_pid"),
     ("getnamedpipeclientprocessid", "named_pipe_client_pid"),
 )

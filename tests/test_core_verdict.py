@@ -176,3 +176,30 @@ def test_handler_addr_out_of_range_is_dropped():
     # Regression (finding 1): a monster handler address string never reaches the verdict as a huge int.
     result = flag({"authz_slice": [], "handler_addr": "0x" + "f" * 4000})
     assert result.handler_addr is None
+
+
+@pytest.mark.parametrize("value", ["false", "no", "0", "true", "yes", 2, "0x10", [True]])
+def test_string_on_path_flag_does_not_count_as_on_path(value):
+    # Regression (A-A2): {"on_path": "false"} used to be bool("false") == True, which flipped a
+    # wire-identity-trusted finding to impersonation-guarded with no warning.
+    result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
+                   "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": value}]})
+    assert result.impersonation_present is False
+    assert result.verdict == WIRE_IDENTITY_TRUSTED
+    assert result.impersonation_sites[0].on_path is False
+    assert any("not a boolean" in w and w.startswith("1 ") for w in result.warnings)
+
+
+@pytest.mark.parametrize("value, expected", [(True, True), (1, True), (False, False), (0, False)])
+def test_real_boolean_on_path_flags_are_read(value, expected):
+    result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
+                   "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": value}]})
+    assert result.impersonation_present is expected
+    assert not any("not a boolean" in w for w in result.warnings)
+
+
+def test_a_none_on_path_falls_through_to_a_later_alias():
+    # Regression (A-A3): a None under the first alias must not hide a usable later alias.
+    result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
+                   "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": None, "onpath": True}]})
+    assert result.verdict == IMPERSONATION_GUARDED

@@ -10,7 +10,8 @@ PID or SID passed as a parameter, a `ClientPID` read from `RpcServerInqCallAttri
 the caller so the kernel verifies the identity, is a confused deputy (CWE-807, CWE-290, CWE-441). This
 plugin consumes a backward slice of the authorization-decision operand (produced by a reverse-engineering
 workflow using Binary Ninja's data-flow analysis) and pairs the presence of a wire-identity source with the
-absence of impersonation on that path, emitting a three-value verdict.
+absence of impersonation on that path, emitting one of three verdicts, or `indeterminate-truncated` when a
+hard cap truncated data the verdict depends on.
 
 The analysis core is pure Python and consumes structured facts only; it never parses raw bytes, so it can
 also run headless outside Binary Ninja.
@@ -22,6 +23,7 @@ also run headless outside Binary Ninja.
 | `wire-identity-trusted` | The decision operand traces to a wire-supplied identity and no impersonation reaches the decision site. This is the confused-deputy tell. |
 | `impersonation-guarded` | A wire-supplied identity appears, but the caller is impersonated on the deciding path, so the decision runs against the kernel-verified caller. |
 | `no-wire-identity` | The decision operand does not trace to a wire-supplied identity. |
+| `indeterminate-truncated` | A hard cap truncated data the verdict depends on (a wire-supplied identity could sit past the slice cap, or an on-path impersonation past the site cap), so the call is withheld. See the warnings. |
 
 Wire-identity sources recognized: `[in]` PID / SID / string / handle parameters, the
 `RpcServerInqCallAttributes` `ClientPID`, a `GetNamedPipeClientProcessId` result, and request-buffer fields.
@@ -88,7 +90,7 @@ Under `Settings > Wire-Identity Trust Flagger`:
 - `wire_identity_trust.annotateHandler` (Annotate the handler): write the verdict as a comment at the
   handler address. Default on.
 - `wire_identity_trust.onlyAnnotateFlagged` (Annotate only flagged handlers): write a comment only when the
-  verdict is `wire-identity-trusted`; off also annotates the other two verdicts. Default off.
+  verdict is `wire-identity-trusted`; off also annotates every other verdict. Default off.
 
 ## How it works
 
@@ -111,7 +113,9 @@ path (for example via `CoImpersonateClient`) is reported as `impersonation-guard
 - The plugin reports a trust-boundary pattern worth review. It does not prove exploitability, and a
   confirmed finding still needs dynamic verification.
 - Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap,
-  a warning is recorded, and the counts say "at least N"; data is never silently dropped.
+  a warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation
+  could hide a wire source (a capped slice with no wire source seen) or an on-path impersonation (a capped
+  site list behind a `wire-identity-trusted` call), the verdict is withheld as `indeterminate-truncated`.
 
 ## Prior art
 
@@ -122,20 +126,19 @@ definitions, and credits the following related work:
 
 - NtObjectManager / NtApiDotNet (sandbox-attacksurface-analysis-tools), James Forshaw (Google Project
   Zero), Apache-2.0: offline PE parsing and live enumeration of RPC servers; reports security-callback and
-  security-descriptor presence and can model access checks. It does not walk a handler's data flow for a
-  wire-supplied-identity authorization decision or for the absence of impersonation.
+  security-descriptor presence and can model access checks.
   https://github.com/googleprojectzero/sandbox-attacksurface-analysis-tools
 - symrpc, Mounir Elgharabawy, Apache-2.0: angr symbolic execution of RPC security callbacks to report which
-  clients are allowed; it models the registration-time access check, not a handler-body wire-identity-trust
-  decision. https://github.com/mounir-khaled/symrpc
+  clients are allowed, modelling the registration-time access check.
+  https://github.com/mounir-khaled/symrpc
 - RPC Investigator, Trail of Bits, Apache-2.0: a Windows GUI over NtApiDotNet that enumerates RPC servers
-  from PE files and processes and generates clients; it does not emit a wire-identity-trust verdict.
+  from PE files and processes and generates clients.
   https://github.com/trailofbits/RpcInvestigator
 - Tanto, Vector 35, MIT: function slicing and control-flow-dependence variable slices, a generic slicing
   primitive. https://github.com/Vector35/tanto
 - Mole, Cyber Defence Campus, Apache-2.0: Binary Ninja static backward slicing of MLIL-SSA variables between
-  user-defined sources and sinks, a generic source-to-sink primitive with no wire-identity source set and no
-  impersonation-absence condition. https://github.com/cyber-defence-campus/mole
+  user-defined sources and sinks, a generic source-to-sink primitive.
+  https://github.com/cyber-defence-campus/mole
 - CWE-807 (Reliance on Untrusted Inputs in a Security Decision), CWE-290 (Authentication Bypass by
   Spoofing) and CWE-441 (Unintended Proxy or Confused Deputy), MITRE, public domain: the weakness
   definitions this plugin operationalizes at the binary/IL layer.
@@ -143,7 +146,9 @@ definitions, and credits the following related work:
 
 The concept of a weak PID/SID identity signal and the RPC/COM confused-deputy pattern is public research,
 notably writeups by James Forshaw / Google Project Zero on Windows identity trust and named-pipe client PID
-spoofing. This plugin detects that pattern as a named artifact at the binary/IL layer.
+spoofing. This plugin detects that pattern as a named artifact at the binary/IL layer: what it adds is the
+pairing of a wire-identity source in a supplied backward slice with the absence of an on-path impersonation,
+reported as one verdict per handler.
 
 No code from these projects is used; this implementation follows the public Microsoft Learn API and CWE
 documentation and consumes only supplied analysis facts. This project is not affiliated with or endorsed by

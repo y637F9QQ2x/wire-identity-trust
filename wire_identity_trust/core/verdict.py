@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
 from .errors import AnalysisCancelled, ParseError, cancel_poll
-from .facts import as_address, first_present
+from .facts import as_address, as_flag, first_present
 from .slice import SliceAnalysis, SliceNode, analyze_slice
 
 __all__ = [
@@ -109,22 +109,29 @@ def _parse_impersonation(raw: object, warnings: List[str],
                         f"used (at least {total} present)")
     sites: List[ImpersonationSite] = []
     missing_on_path = 0
+    unreadable_on_path = 0
     for index in range(min(total, MAX_IMPERSONATION_SITES)):
         if tick is not None:
             tick()
         entry = raw[index]
         if not isinstance(entry, dict):
             raise ParseError("each impersonation site must be an object", index)
-        has_flag = any(key in entry for key in _ON_PATH_KEYS)
-        if not has_flag:
+        raw_flag = first_present(entry, _ON_PATH_KEYS)
+        on_path = as_flag(raw_flag)
+        if raw_flag is None:
             missing_on_path += 1
+        elif on_path is None:
+            unreadable_on_path += 1
         api = first_present(entry, _API_KEYS)
         sites.append(ImpersonationSite(addr=as_address(first_present(entry, _ADDR_KEYS)),
-                                       on_path=bool(first_present(entry, _ON_PATH_KEYS)),
+                                       on_path=bool(on_path),
                                        api=str(api).strip() if isinstance(api, str) and api.strip() else "impersonation"))
     if missing_on_path:
         warnings.append(f"{missing_on_path} impersonation site(s) did not say whether they lie on the deciding "
                         "path; they were treated as off-path (conservative)")
+    if unreadable_on_path:
+        warnings.append(f"{unreadable_on_path} impersonation site(s) gave an on-path flag that is not a boolean "
+                        "(true/false or 0/1); they were treated as off-path (conservative)")
     return tuple(sites), truncated
 
 
@@ -177,7 +184,7 @@ def flag(data: object, *, should_cancel: Optional[Callable[[], bool]] = None) ->
     else:
         result = WIRE_IDENTITY_TRUSTED
 
-    # A hard cap must never silently flip a security verdict (CLAUDE.md "no silent truncation").
+    # A hard cap must never silently flip a security verdict (no silent truncation).
     # A truncated slice can only hide a wire source, which threatens the "no wire identity" (safe)
     # call; a truncated site list can only hide an on-path guard, which threatens the
     # "wire identity trusted" (dangerous) call.  A positive finding (guarded, or a wire source

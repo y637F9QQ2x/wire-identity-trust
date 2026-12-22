@@ -77,6 +77,57 @@ def test_flag_from_file_bad_file_reports_error(tmp_path):
     assert any("Could not flag" in t for lvl, t, _g in bn.LOG if lvl == "error")
 
 
+def _deferred_start(monkeypatch):
+    """Model the real API: ``start()`` returns at once and ``run()`` happens later, on a worker thread."""
+    pending = []
+
+    def start(self):
+        pending.append(self)
+
+    monkeypatch.setattr(plugin._FlagTask, "start", start)
+    return pending
+
+
+def test_parse_error_is_reported_from_the_task_when_it_runs_asynchronously(tmp_path, monkeypatch):
+    # Regression (B-B1): on the real API run() finishes after the command returned, so the
+    # ParseError must be reported from run() itself, not read back from task.error after start().
+    pending = _deferred_start(monkeypatch)
+    bv = _view()
+    bn.STATE["ui"] = True
+    bn.queue_response("get_open_filename_input", _write_facts(tmp_path, {"authz_slice": "not a list"}))
+    assert plugin.flag_from_file(bv) is None
+    assert not any(lvl == "error" for lvl, _t, _g in bn.LOG)  # nothing ran yet
+    assert len(pending) == 1
+    pending[0].run()  # the worker thread runs later
+    errors = [t for lvl, t, _g in bn.LOG if lvl == "error"]
+    assert errors and "Could not flag the fact file" in errors[-1] and "authz_slice" in errors[-1]
+    assert bn.MESSAGES and "Could not flag the fact file" in bn.MESSAGES[-1][1]
+
+
+def test_screen_parse_error_uses_the_screen_wording(monkeypatch):
+    pending = _deferred_start(monkeypatch)
+    bv = _view()
+    plugin._run_flag(bv, {"authz_slice": [1]}, screen=True, what="Could not screen the function")
+    pending[0].run()
+    assert any(lvl == "error" and "Could not screen the function" in t for lvl, t, _g in bn.LOG)
+
+
+def test_unexpected_failure_in_the_task_is_logged_and_shown(tmp_path, monkeypatch):
+    # Regression (B-B3): an exception on the worker thread escapes the command's _safe wrapper,
+    # so run() itself must log it at error level and show a message instead of failing silently.
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("report rendering exploded")
+
+    monkeypatch.setattr(plugin, "_present", boom)
+    bv = _view()
+    bn.STATE["ui"] = True
+    task = plugin._FlagTask(bv, FLAGGED, screen=False, what="Could not flag the fact file")
+    task.run()  # must not raise
+    errors = [t for lvl, t, _g in bn.LOG if lvl == "error"]
+    assert errors and "report rendering exploded" in errors[-1] and "Traceback" in errors[-1]
+    assert bn.MESSAGES and "report rendering exploded" in bn.MESSAGES[-1][1]
+
+
 def test_screen_function_flags_wire_source():
     bv = _view()
     handler = bv.add_fake_function(0x1000)

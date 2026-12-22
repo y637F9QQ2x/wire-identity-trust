@@ -47,11 +47,12 @@ CLASS_METHODS = {
     ("plugin.py", "PluginCommand"): ["register", "register_for_function"],
     ("settings.py", "Settings"): ["register_group", "register_setting", "contains", "get_bool", "set_bool"],
     ("binaryview.py", "BinaryView"): ["get_comment_at", "set_comment_at", "begin_undo_actions",
-                                      "commit_undo_actions", "show_markdown_report"],
+                                      "commit_undo_actions", "show_markdown_report", "get_symbol_at",
+                                      "get_function_at"],
 }
 CLASS_ATTRIBUTES = {
     ("binaryview.py", "BinaryView"): ["start", "end"],
-    ("function.py", "Function"): ["callees", "name", "start"],
+    ("function.py", "Function"): ["callees", "callee_addresses", "name", "start", "view"],
 }
 ENUMS = ["MessageBoxButtonResult", "MessageBoxButtonSet", "MessageBoxIcon", "SymbolType"]
 

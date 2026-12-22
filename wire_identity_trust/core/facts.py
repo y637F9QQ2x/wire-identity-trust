@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
-__all__ = ["MAX_ADDRESS", "as_address", "first_present"]
+__all__ = ["MAX_ADDRESS", "as_address", "as_flag", "first_present"]
 
 #: Addresses are 64-bit.  A value outside ``[0, 2**64)`` is not a real address and is dropped.
 #: This also bounds the magnitude of every integer that reaches the result dict: a crafted
@@ -60,8 +60,27 @@ def as_address(value: object) -> Optional[int]:
 
 
 def first_present(mapping: dict, keys: Tuple[str, ...]) -> object:
-    """The value of the first key in ``keys`` that ``mapping`` holds, else ``None``."""
+    """The value of the first key in ``keys`` that ``mapping`` holds with a non-``None`` value, else ``None``.
+
+    A key whose value is ``None`` is skipped, so ``{"source_kind": None, "kind": "in_pid"}``
+    reads the usable later alias instead of silently dropping it.
+    """
     for key in keys:
-        if key in mapping:
-            return mapping[key]
+        value = mapping.get(key)
+        if value is not None:
+            return value
+    return None
+
+
+def as_flag(value: object) -> Optional[bool]:
+    """``value`` as a boolean flag, or ``None`` when it is not a real boolean.  Never raises.
+
+    Only ``True`` / ``False`` and the integers ``0`` / ``1`` are read.  Anything else (the
+    string ``"false"``, ``"no"``, ``"0"``, a float, a list) returns ``None`` so the caller can
+    warn instead of letting ``bool()`` read a non-empty string as true.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
     return None

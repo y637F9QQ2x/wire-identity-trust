@@ -99,7 +99,7 @@ def test_no_dashes_in_description(manifest):
 
 def test_version(manifest):
     version = manifest["version"]
-    assert VERSION_RE.match(version) and version == "1.0.0"
+    assert VERSION_RE.match(version) and version == "1.0.1"
     from wire_identity_trust import __version__
 
     assert __version__ == version

@@ -140,3 +140,41 @@ def test_zero_padded_decimal_address_is_parsed():
     # Regression (finding 4): a leading-zero decimal address is read, not silently dropped.
     analysis = analyze_slice([{"node": "x", "source_kind": "in_sid", "addr": "0123"}])
     assert analysis.nodes[0].addr == 123
+
+
+@pytest.mark.parametrize("value", ["false", "no", "0", 2, [1]])
+def test_string_decision_flag_is_not_chosen_as_the_decision_site(value):
+    # Regression (A-A2): {"decision": "false"} used to be bool("false") == True.
+    analysis = analyze_slice([{"node": "first", "source_kind": "local_var"},
+                              {"node": "bogus", "source_kind": "local_var", "decision": value},
+                              {"node": "real", "source_kind": "local_var", "decision": True}])
+    assert analysis.decision_node == "real"
+    assert any("decision flag that is not a boolean" in w and w.startswith("1 ") for w in analysis.warnings)
+
+
+@pytest.mark.parametrize("value", [123, None, ["in_pid"], {"kind": "in_pid"}, 1.5, True])
+def test_non_string_source_kind_is_warned_not_silently_dropped(value):
+    # Regression (A-A3): a non-string or null source kind became "unspecified" with no warning.
+    analysis = analyze_slice([{"node": "x", "source_kind": value}, {"node": "y", "source_kind": value}])
+    assert not analysis.reaches_wire
+    assert all(n.source.kind == "unspecified" for n in analysis.nodes)
+    assert any("2 slice node(s) gave a source kind that is not a string" in w for w in analysis.warnings)
+
+
+def test_missing_source_kind_is_not_warned_as_malformed():
+    analysis = analyze_slice([{"node": "x"}])
+    assert not any("not a string" in w for w in analysis.warnings)
+
+
+def test_none_source_kind_falls_through_to_a_usable_later_alias():
+    # Regression (A-A3): {"source_kind": None, "kind": "in_pid"} dropped the in_pid wire source.
+    analysis = analyze_slice([{"node": "pid", "source_kind": None, "kind": "in_pid"}])
+    assert analysis.reaches_wire and analysis.primary_wire.source.kind == "in_pid"
+    assert not any("not a string" in w for w in analysis.warnings)
+
+
+def test_malformed_counts_say_at_least_when_truncated():
+    raw = [{"node": f"n{i}", "source_kind": 7} for i in range(MAX_SLICE_NODES + 3)]
+    analysis = analyze_slice(raw)
+    assert analysis.truncated
+    assert any(w.startswith(f"at least {MAX_SLICE_NODES} slice node(s) gave a source kind") for w in analysis.warnings)

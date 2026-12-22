@@ -65,6 +65,7 @@ def to_dict(verdict: Verdict) -> Dict[str, object]:
         "unknown_source_count": len(analysis.unknown_sources),
         "slice_node_count": analysis.total_nodes,
         "slice_truncated": analysis.truncated,
+        "source_counts_at_least": analysis.truncated,
         "impersonation_sites_truncated": verdict.impersonation_truncated,
         "wire_sources": [_source_dict(n) for n in analysis.wire_sources],
         "impersonation_sites": [{"addr": s.addr, "on_path": s.on_path, "api": s.api}
@@ -101,8 +102,15 @@ def plaintext(verdict: Verdict) -> str:
                  f" (anywhere in handler: {'yes' if verdict.impersonation_anywhere else 'no'})")
     lines.append("")
     analysis = verdict.slice
-    lines.append(f"Slice: {analysis.total_nodes} node(s); wire {len(analysis.wire_sources)}, "
-                 f"local {len(analysis.local_sources)}, unknown {len(analysis.unknown_sources)}")
+    least = "at least " if analysis.truncated else ""
+    lines.append(f"Slice: {analysis.total_nodes} node(s); wire {least}{len(analysis.wire_sources)}, "
+                 f"local {least}{len(analysis.local_sources)}, unknown {least}{len(analysis.unknown_sources)}")
+    if analysis.truncated:
+        lines.append(f"  (truncated: only the first {len(analysis.nodes)} node(s) were classified, so the "
+                     "per-category counts are lower bounds)")
+    if verdict.impersonation_truncated:
+        lines.append(f"Impersonation sites: at least {len(verdict.impersonation_sites)} (truncated: only the "
+                     f"first {len(verdict.impersonation_sites)} were used)")
     for node in analysis.wire_sources:
         lines.append(f"  [wire] {_node_line(node)}")
     for site_obj in verdict.impersonation_sites:
@@ -148,10 +156,13 @@ def markdown(verdict: Verdict) -> str:
     lines.append(f"| Authorization-decision site | {_md_escape(str(site))} |")
     lines.append(f"| Impersonation on deciding path | {'yes' if verdict.impersonation_present else 'no'} |")
     lines.append(f"| Impersonation anywhere | {'yes' if verdict.impersonation_anywhere else 'no'} |")
-    lines.append(f"| Slice nodes | {analysis.total_nodes}"
-                 f"{' (at least, truncated)' if analysis.truncated else ''} |")
-    lines.append(f"| Wire / local / unknown | {len(analysis.wire_sources)} / {len(analysis.local_sources)}"
-                 f" / {len(analysis.unknown_sources)} |")
+    lines.append(f"| Slice nodes | {analysis.total_nodes} |")
+    least = "at least " if analysis.truncated else ""
+    note = f" (truncated, first {len(analysis.nodes)} nodes classified)" if analysis.truncated else ""
+    lines.append(f"| Wire / local / unknown | {least}{len(analysis.wire_sources)} / {least}"
+                 f"{len(analysis.local_sources)} / {least}{len(analysis.unknown_sources)}{note} |")
+    if verdict.impersonation_truncated:
+        lines.append(f"| Impersonation sites | at least {len(verdict.impersonation_sites)} (truncated) |")
     if analysis.wire_sources:
         lines.append("")
         lines.append("## Wire-identity sources in the slice")

@@ -39,6 +39,15 @@ def test_wire_source_apis(name, kind):
     assert wire_source_api(name) == kind
 
 
+@pytest.mark.parametrize("name", [
+    "RpcServerInqCallAttributesW", "RpcServerInqCallAttributesA", "__imp_RpcServerInqCallAttributesW",
+    "__imp_RpcServerInqCallAttributesA", "RPCRT4!RpcServerInqCallAttributesW", "RpcServerInqCallAttributesW@8",
+])
+def test_wire_source_api_matches_the_real_suffixed_exports(name):
+    # Regression (A-A1): rpcrt4.dll exports only the W/A forms, so a real binary imports a suffixed name.
+    assert wire_source_api(name) == "client_pid"
+
+
 @pytest.mark.parametrize("name", ["OpenProcess", "memcpy", "RpcImpersonateClient", ""])
 def test_wire_source_api_none_for_others(name):
     assert wire_source_api(name) is None

@@ -140,6 +140,62 @@ def test_collect_from_function_deduplicates_callees():
     assert len(data["authz_slice"]) == 1
 
 
+def test_collect_from_function_finds_imported_apis_with_no_function_object():
+    # Regression (B-B2): the real Function.callees leaves out imports, which have only a symbol (IAT slot).
+    bv = _view()
+    handler = _func_named(bv, 0x1000, "Svc::Op")
+    bv.define_auto_symbol(bn.Symbol(bn.SymbolType.ImportAddressSymbol, 0x3000, "__imp_RpcServerInqCallAttributesW"))
+    bv.define_auto_symbol(bn.Symbol(bn.SymbolType.ImportedFunctionSymbol, 0x3008, "RpcImpersonateClient"))
+    handler.callee_addresses = [0x3000, 0x3008]
+    assert handler.callees == []  # as on the real API: no Function object for an import
+    data = adapter.collect_from_function(bv, handler)
+    assert [n["source_kind"] for n in data["authz_slice"]] == ["client_pid"]
+    assert data["authz_slice"][0]["addr"] == 0x3000
+    assert [s["api"] for s in data["impersonation_sites"]] == ["RpcImpersonateClient"]
+
+
+def test_collect_from_function_names_an_unsymbolled_local_callee_from_its_function():
+    bv = _view()
+    handler = _func_named(bv, 0x1000, "Svc::Op")
+    bv.add_fake_function(0x2000)  # no user symbol: the function's own (auto) name is used
+    handler.callee_addresses = [0x2000, 0x9999]  # 0x9999: nothing there, skipped
+    data = adapter.collect_from_function(bv, handler)
+    assert data["authz_slice"] == [] and data["impersonation_sites"] == []
+
+
+def test_collect_from_function_never_raises_on_a_broken_view():
+    class Broken:
+        def get_symbol_at(self, addr):
+            raise RuntimeError("boom")
+
+        def get_function_at(self, addr):
+            raise RuntimeError("boom")
+
+    bv = _view()
+    handler = _func_named(bv, 0x1000, "Svc::Op")
+    handler.callee_addresses = [0x2000]
+    data = adapter.collect_from_function(Broken(), handler)
+    assert data["authz_slice"] == []
+
+
+def test_collect_from_function_falls_back_to_callees_without_addresses():
+    class Callee:
+        name = "GetNamedPipeClientProcessId"
+        start = 0x2000
+
+    class OldFunc:
+        name = "Svc::Op"
+        start = 0x1000
+        callees = [Callee()]
+
+        @property
+        def callee_addresses(self):
+            raise AttributeError("not available")
+
+    data = adapter.collect_from_function(_view(), OldFunc())
+    assert [n["source_kind"] for n in data["authz_slice"]] == ["named_pipe_client_pid"]
+
+
 def test_collect_from_function_tolerates_no_callees():
     bv = _view()
     handler = _func_named(bv, 0x1000, "Svc::Op")

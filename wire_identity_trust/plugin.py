@@ -39,7 +39,7 @@ SETTINGS: Tuple[Tuple[str, dict], ...] = (
         "type": "boolean",
         "default": False,
         "description": ("Write a comment only when the verdict is wire-identity-trusted; off also annotates "
-                        "impersonation-guarded and no-wire-identity results."),
+                        "every other verdict."),
     }),
 )
 _DEFAULTS = {name: props["default"] for name, props in SETTINGS}
@@ -99,13 +99,18 @@ class _FlagTask(bn.BackgroundTaskThread):
     The work is pure CPU over the supplied facts; it is cancellable (the task's
     ``cancelled`` flag drives the core ``should_cancel`` poll), and the result is
     presented when it finishes.  A malformed fact is reported, not raised to the UI.
+
+    On the real API ``start()`` returns at once and ``run()`` executes on a worker
+    thread after the command has returned, so every outcome (a parse error, or any
+    unexpected failure) is reported from inside ``run()`` itself.
     """
 
-    def __init__(self, bv: Any, data: Dict[str, Any], screen: bool) -> None:
+    def __init__(self, bv: Any, data: Dict[str, Any], screen: bool, what: str = "Could not flag") -> None:
         bn.BackgroundTaskThread.__init__(self, f"{MENU}: analyzing...", True)
         self._bv = bv
         self._data = data
         self._screen = screen
+        self._what = what
         self.result: Optional[Verdict] = None
         self.error: Optional[ParseError] = None
 
@@ -117,9 +122,17 @@ class _FlagTask(bn.BackgroundTaskThread):
 
     def run(self) -> None:
         try:
+            self._run()
+        except Exception as exc:  # the worker thread has no caller to catch this: report it here
+            adapter.log("error", f"{MENU}: analysis failed: {exc}\n{traceback.format_exc()}")
+            adapter.show_message(MENU, f"{self._what}: {exc}", error=True)
+
+    def _run(self) -> None:
+        try:
             result = flag(self._data, should_cancel=self._is_cancelled)
         except ParseError as exc:
             self.error = exc
+            _notify(f"{self._what}: {exc}", level="error")
             return
         except AnalysisCancelled:
             adapter.log("info", f"{MENU}: analysis cancelled")
@@ -132,11 +145,13 @@ class _FlagTask(bn.BackgroundTaskThread):
 
 
 def _run_flag(bv: Any, data: Dict[str, Any], *, screen: bool, what: str) -> Optional[Verdict]:
-    task = _FlagTask(bv, data, screen)
+    """Start the analysis task.  Errors are reported from the task itself, not read back here.
+
+    On the real API the task runs asynchronously, so the returned value is ``None``
+    unless the task has already finished (as it has with a synchronous runner).
+    """
+    task = _FlagTask(bv, data, screen, what)
     task.start()
-    if task.error is not None:
-        _notify(f"{what}: {task.error}", level="error")
-        return None
     return task.result
 
 

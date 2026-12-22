@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
 from .errors import AnalysisCancelled, ParseError, cancel_poll
-from .facts import as_address, first_present
+from .facts import as_address, as_flag, first_present
 from .sources import LOCAL, UNKNOWN, WIRE, SourceKind, classify
 
 __all__ = ["MAX_SLICE_NODES", "SliceAnalysis", "SliceNode", "analyze_slice"]
@@ -85,12 +85,19 @@ def _node_label(raw: object, index: int) -> str:
     return text or f"node_{index}"
 
 
-def _parse_node(entry: object, index: int) -> SliceNode:
+def _parse_node(entry: object, index: int, counts: List[int]) -> SliceNode:
+    """Parse one slice node.  ``counts`` is ``[bad_source_kinds, bad_decision_flags]``, bumped in place."""
     if not isinstance(entry, dict):
         raise ParseError("each slice node must be an object", index)
     source_raw = first_present(entry, _SOURCE_KEYS)
+    if not isinstance(source_raw, str) and any(key in entry for key in _SOURCE_KEYS):
+        counts[0] += 1  # a source kind was supplied but is not a string: it cannot be classified
     source = classify(source_raw) if isinstance(source_raw, str) else classify("")
-    decision = bool(first_present(entry, _DECISION_KEYS))
+    decision_raw = first_present(entry, _DECISION_KEYS)
+    decision_flag = as_flag(decision_raw)
+    if decision_raw is not None and decision_flag is None:
+        counts[1] += 1  # a decision flag was supplied but is not a boolean: read as not-the-decision
+    decision = bool(decision_flag)
     return SliceNode(node=_node_label(first_present(entry, _NODE_KEYS), index), source=source,
                      addr=as_address(first_present(entry, _ADDR_KEYS)), decision=decision)
 
@@ -126,10 +133,19 @@ def analyze_slice(raw_slice: object, decision_site: object = None, *,
                         f"(at least {total} nodes present)")
 
     nodes: List[SliceNode] = []
+    counts = [0, 0]
     for index in range(min(total, MAX_SLICE_NODES)):
         if tick is not None:
             tick()
-        nodes.append(_parse_node(raw_slice[index], index))
+        nodes.append(_parse_node(raw_slice[index], index, counts))
+    prefix = "at least " if truncated else ""
+    if counts[0]:
+        warnings.append(f"{prefix}{counts[0]} slice node(s) gave a source kind that is not a string; they were "
+                        "classified as unspecified (neither wire-supplied nor local), so a wire source could "
+                        "have been dropped")
+    if counts[1]:
+        warnings.append(f"{prefix}{counts[1]} slice node(s) gave a decision flag that is not a boolean "
+                        "(true/false or 0/1); they were not used as the decision site")
 
     wire = tuple(n for n in nodes if n.source.category == WIRE)
     local = tuple(n for n in nodes if n.source.category == LOCAL)

@@ -123,3 +123,33 @@ def test_indeterminate_verdict_renders_everywhere():
     text = plaintext(result)
     assert INDETERMINATE_TRUNCATED in md and INDETERMINATE_TRUNCATED in text
     assert md.endswith("\n") and text.endswith("\n")
+
+
+def test_truncated_slice_counts_print_at_least_and_total_stays_exact():
+    # Regression (A-A4): counts past the node cap are lower bounds and must say "at least".
+    data = {"authz_slice": [{"node": f"n{i}", "source_kind": "local_var"} for i in range(MAX_SLICE_NODES + 7)]}
+    result = flag(data)
+    text = plaintext(result)
+    md = markdown(result)
+    assert f"Slice: {MAX_SLICE_NODES + 7} node(s); wire at least 0, local at least {MAX_SLICE_NODES}, " \
+           "unknown at least 0" in text
+    assert "per-category counts are lower bounds" in text
+    assert f"| Slice nodes | {MAX_SLICE_NODES + 7} |" in md  # the exact total is not marked
+    assert f"| Wire / local / unknown | at least 0 / at least {MAX_SLICE_NODES} / at least 0" in md
+    payload = to_dict(result)
+    assert payload["source_counts_at_least"] is True and payload["slice_node_count"] == MAX_SLICE_NODES + 7
+
+
+def test_untruncated_counts_are_unmarked():
+    result = flag(FLAGGED)
+    assert "at least" not in plaintext(result).split("Warnings:")[0]
+    assert "| Wire / local / unknown | 1 / 1 / 0 |" in markdown(result)
+    assert to_dict(result)["source_counts_at_least"] is False
+
+
+def test_truncated_impersonation_sites_print_at_least():
+    sites = [{"on_path": False} for _ in range(MAX_IMPERSONATION_SITES + 2)]
+    result = flag({"authz_slice": [{"source_kind": "in_pid"}], "impersonation_sites": sites})
+    assert f"Impersonation sites: at least {MAX_IMPERSONATION_SITES}" in plaintext(result)
+    assert f"| Impersonation sites | at least {MAX_IMPERSONATION_SITES} (truncated) |" in markdown(result)
+    assert "Impersonation sites: at least" not in plaintext(flag(FLAGGED))
