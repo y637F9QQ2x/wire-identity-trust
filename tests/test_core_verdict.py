@@ -7,7 +7,8 @@ import pytest
 from wire_identity_trust.core.errors import AnalysisCancelled, ParseError
 from wire_identity_trust.core.slice import MAX_SLICE_NODES
 from wire_identity_trust.core.verdict import (IMPERSONATION_GUARDED, INDETERMINATE_TRUNCATED,
-                                              MAX_IMPERSONATION_SITES, NO_WIRE_IDENTITY, WIRE_IDENTITY_TRUSTED, flag)
+                                              MAX_IMPERSONATION_SITES, NO_WIRE_IDENTITY, SCREEN_NO_WIRE_WARNING,
+                                              SCREEN_WARNING, WIRE_IDENTITY_TRUSTED, flag)
 
 
 def test_non_dict_data_raises():
@@ -203,3 +204,46 @@ def test_a_none_on_path_falls_through_to_a_later_alias():
     result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
                    "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": None, "onpath": True}]})
     assert result.verdict == IMPERSONATION_GUARDED
+
+
+# --------------------------------------------------------------------------- coarse screen (ULTRACODE-B)
+
+_SCREEN_TRUSTED = {
+    "handler": "f",
+    "handler_addr": 0x1000,
+    "authz_decision_site": {"node": "f", "addr": 0x1000},
+    "authz_slice": [{"node": "GetNamedPipeClientProcessId", "source_kind": "named_pipe_client_pid",
+                     "addr": 0x2000}],
+    "impersonation_sites": [],
+}
+
+
+def test_screen_facts_cap_confidence_at_low_and_warn():
+    precise = flag(dict(_SCREEN_TRUSTED))
+    assert precise.verdict == WIRE_IDENTITY_TRUSTED and precise.confidence == "high" and precise.screen is False
+    assert SCREEN_WARNING not in precise.warnings
+    screened = flag(dict(_SCREEN_TRUSTED, screen=True))
+    assert screened.verdict == WIRE_IDENTITY_TRUSTED  # verdict string unchanged
+    assert screened.confidence == "low" and screened.screen is True
+    assert SCREEN_WARNING in screened.warnings and SCREEN_NO_WIRE_WARNING not in screened.warnings
+
+
+def test_screen_guarded_confidence_is_capped_too():
+    data = dict(_SCREEN_TRUSTED, screen=True,
+                impersonation_sites=[{"api": "RpcImpersonateClient", "addr": 0x2100, "on_path": True}])
+    result = flag(data)
+    assert result.verdict == "impersonation-guarded" and result.confidence == "low"
+
+
+def test_screen_no_wire_identity_warns_that_inputs_are_invisible():
+    result = flag({"authz_slice": [], "screen": True})
+    assert result.verdict == NO_WIRE_IDENTITY and result.confidence == "n/a"
+    assert SCREEN_WARNING in result.warnings and SCREEN_NO_WIRE_WARNING in result.warnings
+
+
+@pytest.mark.parametrize("value", [False, None, 1, "true", "yes"])
+def test_only_a_real_true_screen_key_marks_a_screen(value):
+    # Fact tables from other producers (which never set the key, or set it oddly) keep their confidence.
+    result = flag(dict(_SCREEN_TRUSTED, screen=value))
+    assert result.screen is False and result.confidence == "high"
+    assert SCREEN_WARNING not in result.warnings

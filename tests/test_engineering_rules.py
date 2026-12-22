@@ -27,7 +27,7 @@ PACKAGE_FILES = [os.path.join(ROOT, "__init__.py")] + _python_files(PACKAGE)
 CORE_FILES = _python_files(os.path.join(PACKAGE, "core"))
 TEST_FILES = _python_files(os.path.join(ROOT, "tests"))
 BN_FILES = {os.path.join(PACKAGE, name) for name in ("bn_adapter.py", "plugin.py")}
-CORE_MODULES = ("errors", "report", "slice", "sources", "verdict")
+CORE_MODULES = ("apis", "errors", "facts", "report", "slice", "sources", "verdict")
 
 
 def _rel(path: str) -> str:

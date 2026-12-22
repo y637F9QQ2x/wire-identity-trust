@@ -210,3 +210,31 @@ def test_settings_registration_failure_is_tolerated(monkeypatch):
     monkeypatch.setattr(plugin, "_register_settings", boom)
     plugin.register()  # must not raise
     assert len(bn.PluginCommand.registered) == len(plugin.COMMANDS)
+
+
+def test_screen_function_marks_the_report_and_comment_as_a_screen():
+    # ULTRACODE-B screen-overclaims-confidence: a screen verdict is capped and labelled.
+    bv = _view()
+    handler = bv.add_fake_function(0x1000)
+    bv.define_user_symbol(bn.Symbol(bn.SymbolType.FunctionSymbol, 0x1000, "Svc::Op"))
+    callee = bv.add_fake_function(0x2000)
+    bv.define_user_symbol(bn.Symbol(bn.SymbolType.FunctionSymbol, 0x2000, "GetNamedPipeClientProcessId"))
+    handler.callees = [callee]
+    result = plugin.screen_function(bv, handler)
+    assert result is not None and result.verdict == WIRE_IDENTITY_TRUSTED
+    assert result.screen is True and result.confidence == "low"
+    assert "coarse call-graph screen" in bn.REPORTS[-1][2]
+    comment = bv.get_comment_at(0x1000)
+    assert comment.startswith(f"{plugin.adapter.COMMENT_PREFIX} screen: {WIRE_IDENTITY_TRUSTED}")
+    # A later path-precise verdict replaces the screen comment (same prefix), leaving one plugin line.
+    plugin._present(bv, plugin.flag(FLAGGED))
+    comment = bv.get_comment_at(0x1000)
+    assert comment.count(plugin.adapter.COMMENT_PREFIX) == 1 and "screen:" not in comment
+
+
+def test_flag_from_file_comment_has_no_screen_marker(tmp_path):
+    bv = _view()
+    bn.queue_response("get_open_filename_input", _write_facts(tmp_path, FLAGGED))
+    result = plugin.flag_from_file(bv)
+    assert result is not None and result.screen is False
+    assert "screen:" not in bv.get_comment_at(0x1000)

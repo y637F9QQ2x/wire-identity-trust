@@ -33,7 +33,8 @@ def test_sample_fact_file_flags_cleanly(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     result = flag(data)
     payload = to_dict(result)
-    assert payload["verdict"] in ("wire-identity-trusted", "impersonation-guarded", "no-wire-identity")
+    assert payload["verdict"] in ("wire-identity-trusted", "impersonation-guarded", "no-wire-identity",
+                                  "indeterminate-truncated")
     # A fact file whose name marks it as a true positive must be flagged.
     if "trusted" in path.name.lower():
         assert result.flagged, f"{path.name} was expected to be wire-identity-trusted"

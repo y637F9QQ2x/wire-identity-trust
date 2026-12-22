@@ -1,7 +1,8 @@
 """Binary Ninja glue: load fact tables, run a best-effort in-view screen, and show or annotate results.
 
-The precise verdict comes from a backward slice the research workflow's Binary
-Ninja MCP produces and feeds in as JSON (``Flag From Fact File``).  The in-view
+The precise verdict comes from a backward slice produced by any data-flow tool
+(for example Mole or Tanto, or your own MLIL-SSA slice) and fed in as JSON
+(``Flag From Fact File``).  The in-view
 screen (``Screen Function``) is a coarse pre-filter: it classifies the API calls
 a handler makes.  Neither path parses raw bytes; the core consumes structured
 facts only.
@@ -141,8 +142,9 @@ def _callee_names(bv: Any, func: Any) -> List[Tuple[str, Optional[int]]]:
 def collect_from_function(bv: Any, func: Any) -> Dict[str, Any]:
     """Build a best-effort fact table for ``func`` from the APIs it calls (a coarse screen).
 
-    The call graph reveals the two wire-source APIs (RpcServerInqCallAttributes
-    ClientPID, GetNamedPipeClientProcessId) and the client-impersonation APIs.
+    The call graph reveals the wire-source APIs (RpcServerInqCallAttributes
+    ClientPID, I_RpcBindingInqLocalClientPID, GetNamedPipeClientProcessId) and the
+    client-impersonation APIs (RPC, COM, named-pipe and ALPC forms).
     An in-view screen cannot prove which path an impersonation call lies on, so a
     present impersonation call is reported as on-path (conservative: it suppresses
     the flag).  Feed a real backward slice through the fact-file command for a

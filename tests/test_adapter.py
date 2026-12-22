@@ -250,3 +250,16 @@ def test_show_report_targets_the_view():
 def test_log_levels():
     adapter.log("warn", "careful")
     assert ("warn", "careful", adapter.LOGGER_NAME) in bn.LOG
+
+
+def test_collect_from_function_sees_local_client_pid_and_alpc_impersonation():
+    # ULTRACODE-B a7 + alpc-impersonation-apis, through the in-view screen.
+    bv = _view()
+    handler = _func_named(bv, 0x1000, "Svc::Op")
+    handler.callees = [
+        _func_named(bv, 0x2000, "I_RpcBindingInqLocalClientPID"),
+        _func_named(bv, 0x2100, "NtAlpcImpersonateClientOfPort"),
+    ]
+    data = adapter.collect_from_function(bv, handler)
+    assert [n["source_kind"] for n in data["authz_slice"]] == ["client_pid"]
+    assert [s["api"] for s in data["impersonation_sites"]] == ["NtAlpcImpersonateClientOfPort"]

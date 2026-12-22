@@ -20,6 +20,10 @@ _IMPERSONATION_APIS: Tuple[str, ...] = (
     "rpcimpersonateclient", "rpcimpersonateclient2", "rpcimpersonateclientcontainer",
     "coimpersonateclient", "impersonateclient", "impersonatenamedpipeclient",
     "impersonateloggedonuser", "impersonatesecuritycontext",
+    # ALPC / LPC servers impersonate the port client through these ntdll exports (Nt and Zw forms).
+    "ntalpcimpersonateclientofport", "zwalpcimpersonateclientofport",
+    "ntalpcimpersonateclientcontainerofport", "zwalpcimpersonateclientcontainerofport",
+    "ntimpersonateclientofport", "zwimpersonateclientofport",
 )
 #: Wire-identity-source APIs detectable from the call graph alone, each mapped to a core source kind.
 #: A tuple of pairs (not a dict) keeps the core free of module-level mutable state.
@@ -30,6 +34,8 @@ _WIRE_SOURCE_APIS: Tuple[Tuple[str, str], ...] = (
     ("rpcserverinqcallattributesw", "client_pid"),
     ("rpcserverinqcallattributesa", "client_pid"),
     ("rpcserverinqcallattributesex", "client_pid"),
+    # rpcrt4.dll export I_RpcBindingInqLocalClientPID: the ncalrpc caller PID without the call attributes.
+    ("irpcbindinginqlocalclientpid", "client_pid"),
     ("getnamedpipeclientprocessid", "named_pipe_client_pid"),
 )
 

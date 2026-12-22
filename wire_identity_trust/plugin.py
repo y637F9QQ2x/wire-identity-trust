@@ -1,7 +1,8 @@
 """Plugin registration (commands, settings) and the command implementations.
 
 Three commands: flag a handler from a supplied fact file (the precise path, fed
-by the research workflow's backward slice), screen the current function from its
+by a backward slice from any data-flow tool, for example Mole or Tanto, or your
+own MLIL-SSA slice), screen the current function from its
 call graph (a coarse pre-filter), and show the recognized source-kind reference.
 """
 
@@ -77,7 +78,9 @@ def _annotate(bv: Any, result: Verdict) -> None:
         return
     if _setting("onlyAnnotateFlagged", bv) and result.verdict != WIRE_IDENTITY_TRUSTED:
         return
-    note = result.verdict
+    # A screen verdict is marked "screen:" after the prefix so it never reads like a path-precise one; the
+    # comment still starts with COMMENT_PREFIX, so set_handler_comment replaces old and new comments alike.
+    note = f"screen: {result.verdict}" if result.screen else result.verdict
     if result.wire_source is not None:
         note += f"; source {result.wire_source.source.kind}"
     note += f"; impersonation on path: {'yes' if result.impersonation_present else 'no'}"

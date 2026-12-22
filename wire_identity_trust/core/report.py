@@ -25,6 +25,10 @@ _SUMMARY: Tuple[Tuple[str, str], ...] = (
 )
 
 
+#: The extra report line for a coarse-screen verdict (``Verdict.screen``).
+_SCREEN_LINE = "coarse call-graph screen, no backward slice; the decision site is the function entry"
+
+
 def verdict_summary(result: str) -> str:
     for name, text in _SUMMARY:
         if name == result:
@@ -90,6 +94,8 @@ def plaintext(verdict: Verdict) -> str:
     if verdict.cwe:
         lines.append(f"  Weaknesses: {', '.join(verdict.cwe)}")
     lines.append(f"  Confidence: {verdict.confidence}")
+    if verdict.screen:
+        lines.append(f"  Analysis: {_SCREEN_LINE}")
     lines.append("")
     if verdict.wire_source is not None:
         lines.append(f"Wire-identity source: {_node_line(verdict.wire_source)}")
@@ -141,6 +147,9 @@ def markdown(verdict: Verdict) -> str:
     lines.append("")
     lines.append(f"**Verdict: `{verdict.verdict}`** ({verdict.confidence} confidence)")
     lines.append("")
+    if verdict.screen:
+        lines.append(f"Analysis: {_SCREEN_LINE}.")
+        lines.append("")
     lines.append(verdict_summary(verdict.verdict))
     if verdict.cwe:
         lines.append("")

@@ -67,3 +67,26 @@ def test_classification_needs_no_binary_ninja():
     assert "binaryninja" not in sys.modules.get("wire_identity_trust.core.apis").__dict__
     assert wire_source_api("RpcServerInqCallAttributes") == "client_pid"
     assert impersonation_api("RpcImpersonateClient") is True
+
+
+@pytest.mark.parametrize("name", [
+    "I_RpcBindingInqLocalClientPID", "__imp_I_RpcBindingInqLocalClientPID", "RPCRT4!I_RpcBindingInqLocalClientPID",
+    "I_RpcBindingInqLocalClientPID@8",
+])
+def test_local_client_pid_api_is_a_wire_source(name):
+    # ULTRACODE-B a7: rpcrt4's I_RpcBindingInqLocalClientPID yields the ncalrpc caller PID.
+    assert normalize_api(name) == "irpcbindinginqlocalclientpid"
+    assert wire_source_api(name) == "client_pid"
+    assert impersonation_api(name) is False
+
+
+@pytest.mark.parametrize("name", [
+    "NtAlpcImpersonateClientOfPort", "ZwAlpcImpersonateClientOfPort",
+    "NtAlpcImpersonateClientContainerOfPort", "ZwAlpcImpersonateClientContainerOfPort",
+    "NtImpersonateClientOfPort", "ZwImpersonateClientOfPort",
+    "__imp_NtAlpcImpersonateClientOfPort", "ntdll!NtImpersonateClientOfPort",
+])
+def test_alpc_impersonation_apis_recognized(name):
+    # ULTRACODE-B alpc-impersonation-apis: an ALPC/LPC server impersonating its port client is guarded.
+    assert impersonation_api(name) is True
+    assert wire_source_api(name) is None

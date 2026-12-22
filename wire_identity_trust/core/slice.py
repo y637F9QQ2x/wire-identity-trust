@@ -1,7 +1,7 @@
 """Consume a supplied backward slice of an authorization-decision operand and test what it traces to.
 
-The caller (the research workflow's Binary Ninja MCP ``bn_backward_slice``)
-produces the backward slice of the operand that drives an authorization
+The caller (any data-flow tool, for example Mole or Tanto, or your own MLIL-SSA
+slice) produces the backward slice of the operand that drives an authorization
 decision.  Every node in that slice is, by construction, something the operand
 can depend on.  This module classifies each node's source kind and reports
 whether the operand traces to a wire-supplied identity, and which decision site

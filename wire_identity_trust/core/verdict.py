@@ -1,9 +1,8 @@
 """Pair a wire-identity authz source with the absence of impersonation on the deciding path.
 
-This is the named research artifact the plugin produces (the doctrine's "camsvc
-BEACON tell"): a handler makes an authorization decision whose operand traces to
-a wire-supplied identity AND no impersonation of the caller token reaches the
-decision site.  The backward slice and the impersonation sites are the input
+This is the named finding the plugin produces (the confused-deputy tell): a
+handler makes an authorization decision whose operand traces to a wire-supplied
+identity AND no impersonation of the caller token reaches the decision site.  The backward slice and the impersonation sites are the input
 facts; the verdict is the composition.
 
 Verdicts:
@@ -26,7 +25,7 @@ from .slice import SliceAnalysis, SliceNode, analyze_slice
 
 __all__ = [
     "IMPERSONATION_GUARDED", "INDETERMINATE_TRUNCATED", "MAX_IMPERSONATION_SITES", "NO_WIRE_IDENTITY",
-    "WIRE_IDENTITY_TRUSTED", "ImpersonationSite", "Verdict", "flag",
+    "SCREEN_NO_WIRE_WARNING", "SCREEN_WARNING", "WIRE_IDENTITY_TRUSTED", "ImpersonationSite", "Verdict", "flag",
 ]
 
 WIRE_IDENTITY_TRUSTED = "wire-identity-trusted"
@@ -71,6 +70,8 @@ class Verdict:
     impersonation_sites: Tuple[ImpersonationSite, ...]
     impersonation_truncated: bool
     warnings: Tuple[str, ...]
+    #: True when the facts came from the coarse call-graph screen (``"screen": true``), not a backward slice.
+    screen: bool = False
 
     @property
     def flagged(self) -> bool:
@@ -151,6 +152,17 @@ def _confidence(analysis: SliceAnalysis, result: str) -> str:
     return "low"
 
 
+#: Confidence values a coarse screen result is capped at (a screen has no backward slice).
+_SCREEN_CAPPED = ("high", "medium")
+
+SCREEN_WARNING = ("coarse call-graph screen: no backward slice was used and the decision site is the function "
+                  "entry, so the confidence is capped at low; feed a backward slice through the fact file for a "
+                  "path-precise verdict")
+SCREEN_NO_WIRE_WARNING = ("the call-graph screen cannot see [in] parameters or request-buffer fields, so "
+                          "no-wire-identity here only means no wire-source API call was found, not that the "
+                          "decision is free of wire-supplied identity")
+
+
 def flag(data: object, *, should_cancel: Optional[Callable[[], bool]] = None) -> Verdict:
     """Produce the wire-identity-trust verdict for one handler.
 
@@ -204,6 +216,19 @@ def flag(data: object, *, should_cancel: Optional[Callable[[], bool]] = None) ->
                         "the wire-identity-trusted verdict fires only because no impersonation reaches the "
                         "decision site")
 
+    # A screen fact table (``"screen": true``, set only by the in-view call-graph screen) has no backward
+    # slice: its decision site is the function entry and its "slice" is the list of wire-source API calls.
+    # Cap the confidence to an existing value and say so, so it never reads like a path-precise call.
+    # The verdict string is unchanged; a fact table without the key is analyzed exactly as before.
+    screen = data.get("screen") is True
+    confidence = _confidence(analysis, result)
+    if screen:
+        if confidence in _SCREEN_CAPPED:
+            confidence = "low"
+        warnings.append(SCREEN_WARNING)
+        if result == NO_WIRE_IDENTITY:
+            warnings.append(SCREEN_NO_WIRE_WARNING)
+
     handler = data.get("handler")
     return Verdict(
         handler=str(handler).strip() if isinstance(handler, str) and handler.strip() else "handler",
@@ -214,10 +239,11 @@ def flag(data: object, *, should_cancel: Optional[Callable[[], bool]] = None) ->
         decision_addr=analysis.decision_addr,
         impersonation_present=impersonation_present,
         impersonation_anywhere=impersonation_anywhere,
-        confidence=_confidence(analysis, result),
+        confidence=confidence,
         cwe=_CWE if result == WIRE_IDENTITY_TRUSTED else (),
         slice=analysis,
         impersonation_sites=sites,
         impersonation_truncated=impersonation_truncated,
         warnings=tuple(warnings),
+        screen=screen,
     )

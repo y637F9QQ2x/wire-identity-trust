@@ -153,3 +153,21 @@ def test_truncated_impersonation_sites_print_at_least():
     assert f"Impersonation sites: at least {MAX_IMPERSONATION_SITES}" in plaintext(result)
     assert f"| Impersonation sites | at least {MAX_IMPERSONATION_SITES} (truncated) |" in markdown(result)
     assert "Impersonation sites: at least" not in plaintext(flag(FLAGGED))
+
+
+def test_screen_verdict_says_so_in_both_reports_and_keeps_the_dict_keys():
+    screen = {"handler": "f", "handler_addr": 0x1000, "authz_decision_site": {"node": "f", "addr": 0x1000},
+              "authz_slice": [{"node": "RpcServerInqCallAttributesW", "source_kind": "client_pid"}],
+              "screen": True}
+    result = flag(screen)
+    assert "coarse call-graph screen" in plaintext(result)
+    assert "coarse call-graph screen" in markdown(result)
+    assert "(low confidence)" in markdown(result)
+    precise = dict(screen)
+    del precise["screen"]
+    assert "coarse call-graph screen" not in plaintext(flag(precise))
+    assert "coarse call-graph screen" not in markdown(flag(precise))
+    # The tool dict keeps its key set; the screen is visible through confidence and warnings only.
+    assert set(to_dict(result)) == set(to_dict(flag(precise)))
+    assert to_dict(result)["confidence"] == "low"
+    assert any("coarse call-graph screen" in w for w in to_dict(result)["warnings"])

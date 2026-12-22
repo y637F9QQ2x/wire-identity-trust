@@ -52,9 +52,12 @@ The commands are under the `Plugins > Wire-Identity Trust Flagger` menu.
   labels. See "Fact-file format" below.
 - `Plugins > Wire-Identity Trust Flagger > Screen Function for Wire-Identity Trust` is a coarse pre-filter
   on the current function. It classifies the function's call graph: it flags a function that calls a
-  wire-source API (`RpcServerInqCallAttributes`, `GetNamedPipeClientProcessId`) and calls no
-  client-impersonation API. Use it to narrow a binary down to handlers worth slicing; feed a real backward
-  slice through the fact-file command for a precise verdict.
+  wire-source API (`RpcServerInqCallAttributes`, `I_RpcBindingInqLocalClientPID`,
+  `GetNamedPipeClientProcessId`) and calls no client-impersonation API (the RPC, COM and named-pipe
+  impersonation calls, and the ALPC `NtAlpcImpersonateClientOfPort`,
+  `NtAlpcImpersonateClientContainerOfPort` and `NtImpersonateClientOfPort`). Use it to narrow a binary
+  down to handlers worth slicing; feed a real backward slice through the fact-file command for a precise
+  verdict.
 - `Plugins > Wire-Identity Trust Flagger > Show Source-Kind Reference` lists the source kinds the flagger
   recognizes and how each is categorized.
 
@@ -106,10 +109,12 @@ path (for example via `CoImpersonateClient`) is reported as `impersonation-guard
 - The plugin consumes facts it is given. The precision of the verdict is the precision of the supplied
   backward slice and impersonation-site list. A backward slice over-approximates data flow, so a node in the
   slice is treated as something the operand can depend on, not a proof that it always does.
-- The in-view screen is a coarse pre-filter. It sees only the two wire-source APIs that are visible in the
-  call graph (`RpcServerInqCallAttributes`, `GetNamedPipeClientProcessId`) and cannot see `[in]` parameters
-  or request-buffer fields, and it cannot prove which path an impersonation call lies on. Use the fact-file
-  command for a path-precise result.
+- The in-view screen is a coarse pre-filter. It sees only the wire-source APIs that are visible in the
+  call graph (`RpcServerInqCallAttributes`, `I_RpcBindingInqLocalClientPID`, `GetNamedPipeClientProcessId`)
+  and cannot see `[in]` parameters or request-buffer fields, and it cannot prove which path an impersonation
+  call lies on. A screen verdict is therefore capped at `low` confidence, its report and warnings say it
+  came from the screen, and its handler comment reads `[wire-identity-trust] screen: ...`. Use the
+  fact-file command for a path-precise result.
 - The plugin reports a trust-boundary pattern worth review. It does not prove exploitability, and a
   confirmed finding still needs dynamic verification.
 - Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap,
