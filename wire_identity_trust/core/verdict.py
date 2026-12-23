@@ -26,7 +26,8 @@ from .slice import SliceAnalysis, SliceNode, analyze_slice
 
 __all__ = [
     "IMPERSONATION_GUARDED", "INDETERMINATE_TRUNCATED", "MAX_IMPERSONATION_SITES", "NO_WIRE_IDENTITY",
-    "SCREEN_CAP_WARNING", "SCREEN_NO_WIRE_WARNING", "SCREEN_WARNING", "WIRE_IDENTITY_TRUSTED", "ImpersonationSite", "Verdict", "flag",
+    "SCREEN_CAP_WARNING", "SCREEN_NO_WIRE_WARNING", "SCREEN_WARNING", "WIRE_IDENTITY_TRUSTED",
+    "ImpersonationSite", "Verdict", "flag",
 ]
 
 WIRE_IDENTITY_TRUSTED = "wire-identity-trusted"
