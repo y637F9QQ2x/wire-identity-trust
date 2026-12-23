@@ -75,6 +75,7 @@ def to_dict(verdict: Verdict) -> Dict[str, object]:
         "impersonation_sites": [{"addr": s.addr, "on_path": s.on_path, "api": s.api}
                                 for s in verdict.impersonation_sites],
         "warnings": list(verdict.warnings),
+        "screen": verdict.screen,
     }
 
 

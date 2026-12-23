@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import binaryninja as bn
 
-from .core.apis import impersonation_api, normalize_api, wire_source_api
+from .core.apis import impersonation_api, normalize_api, screen_facts, wire_source_api
 from .core.errors import ParseError
 
 __all__ = [
@@ -157,22 +157,7 @@ def collect_from_function(bv: Any, func: Any) -> Dict[str, Any]:
         start = getattr(func, "start", None)
     except Exception:
         pass
-    authz_slice: List[Dict[str, Any]] = []
-    impersonation_sites: List[Dict[str, Any]] = []
-    for callee_name, addr in _callee_names(bv, func):
-        kind = wire_source_api(callee_name)
-        if kind is not None:
-            authz_slice.append({"node": callee_name, "source_kind": kind, "addr": addr})
-        elif impersonation_api(callee_name):
-            impersonation_sites.append({"api": callee_name, "addr": addr, "on_path": True})
-    return {
-        "handler": name or "handler",
-        "handler_addr": start if isinstance(start, int) else None,
-        "authz_decision_site": {"node": name or "handler", "addr": start if isinstance(start, int) else None},
-        "authz_slice": authz_slice,
-        "impersonation_sites": impersonation_sites,
-        "screen": True,
-    }
+    return screen_facts(name, start if isinstance(start, int) else None, _callee_names(bv, func))
 
 
 def set_handler_comment(bv: Any, addr: Optional[int], text: str) -> bool:

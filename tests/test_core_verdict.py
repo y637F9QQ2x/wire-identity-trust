@@ -7,8 +7,8 @@ import pytest
 from wire_identity_trust.core.errors import AnalysisCancelled, ParseError
 from wire_identity_trust.core.slice import MAX_SLICE_NODES
 from wire_identity_trust.core.verdict import (IMPERSONATION_GUARDED, INDETERMINATE_TRUNCATED,
-                                              MAX_IMPERSONATION_SITES, NO_WIRE_IDENTITY, SCREEN_NO_WIRE_WARNING,
-                                              SCREEN_WARNING, WIRE_IDENTITY_TRUSTED, flag)
+                                              MAX_IMPERSONATION_SITES, NO_WIRE_IDENTITY, SCREEN_CAP_WARNING,
+                                              SCREEN_NO_WIRE_WARNING, SCREEN_WARNING, WIRE_IDENTITY_TRUSTED, flag)
 
 
 def test_non_dict_data_raises():
@@ -206,7 +206,7 @@ def test_a_none_on_path_falls_through_to_a_later_alias():
     assert result.verdict == IMPERSONATION_GUARDED
 
 
-# --------------------------------------------------------------------------- coarse screen (ULTRACODE-B)
+# --- coarse screen
 
 _SCREEN_TRUSTED = {
     "handler": "f",
@@ -247,3 +247,20 @@ def test_only_a_real_true_screen_key_marks_a_screen(value):
     result = flag(dict(_SCREEN_TRUSTED, screen=value))
     assert result.screen is False and result.confidence == "high"
     assert SCREEN_WARNING not in result.warnings
+
+
+def test_screen_cap_warning_appears_only_when_the_cap_lowered_the_confidence():
+    capped = flag(dict(_SCREEN_TRUSTED, screen=True))
+    assert capped.confidence == "low" and SCREEN_CAP_WARNING in capped.warnings
+    no_wire = flag({"authz_slice": [], "screen": True})
+    assert no_wire.confidence == "n/a"
+    assert SCREEN_WARNING in no_wire.warnings and SCREEN_CAP_WARNING not in no_wire.warnings
+    assert not any("capped" in w for w in no_wire.warnings)
+
+
+def test_screen_truncated_verdict_does_not_claim_a_cap():
+    nodes = [{"node": f"n{i}", "source_kind": "local_var"} for i in range(MAX_SLICE_NODES + 1)]
+    result = flag({"authz_slice": nodes, "screen": True})
+    assert result.verdict == INDETERMINATE_TRUNCATED and result.confidence == "indeterminate"
+    assert SCREEN_WARNING in result.warnings and SCREEN_CAP_WARNING not in result.warnings
+    assert not any("capped" in w for w in result.warnings)

@@ -64,9 +64,10 @@ _KINDS: Tuple[Tuple[str, str, int, str, str], ...] = (
     ("named_pipe_client_pid", WIRE, 4, "GetNamedPipeClientProcessId result",
      "A named-pipe client PID can be forced by a crafted client and is a weak identity signal, not a verified "
      "caller identity."),
-    ("client_pid", WIRE, 3, "RpcServerInqCallAttributes ClientPID",
-     "The ClientPID from RpcServerInqCallAttributes names the calling process but is influenced by the caller "
-     "and must not drive an authorization decision without impersonation."),
+    ("client_pid", WIRE, 3, "RPC client PID (RpcServerInqCallAttributes / I_RpcBindingInqLocalClientPID)",
+     "The RPC client PID (the RpcServerInqCallAttributes ClientPID or the I_RpcBindingInqLocalClientPID result) "
+     "names the calling process but is influenced by the caller and must not drive an authorization decision "
+     "without impersonation."),
     ("in_string", WIRE, 3, "[in] string parameter",
      "A caller-supplied name, path or account string used in the decision is wire-controlled."),
     ("in_handle", WIRE, 2, "[in] handle parameter",

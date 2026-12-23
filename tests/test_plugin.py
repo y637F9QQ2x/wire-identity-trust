@@ -213,7 +213,7 @@ def test_settings_registration_failure_is_tolerated(monkeypatch):
 
 
 def test_screen_function_marks_the_report_and_comment_as_a_screen():
-    # ULTRACODE-B screen-overclaims-confidence: a screen verdict is capped and labelled.
+    # A screen verdict is capped and labelled.
     bv = _view()
     handler = bv.add_fake_function(0x1000)
     bv.define_user_symbol(bn.Symbol(bn.SymbolType.FunctionSymbol, 0x1000, "Svc::Op"))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from wire_identity_trust.core.apis import screen_facts
 from wire_identity_trust.core.report import (markdown, plaintext, source_reference, to_dict, verdict_summary)
 from wire_identity_trust.core.slice import MAX_SLICE_NODES
 from wire_identity_trust.core.verdict import (INDETERMINATE_TRUNCATED, MAX_IMPERSONATION_SITES, NO_WIRE_IDENTITY,
@@ -167,7 +168,30 @@ def test_screen_verdict_says_so_in_both_reports_and_keeps_the_dict_keys():
     del precise["screen"]
     assert "coarse call-graph screen" not in plaintext(flag(precise))
     assert "coarse call-graph screen" not in markdown(flag(precise))
-    # The tool dict keeps its key set; the screen is visible through confidence and warnings only.
+    # Screen and precise verdicts share one key set; the screen key tells them apart.
     assert set(to_dict(result)) == set(to_dict(flag(precise)))
+    assert to_dict(result)["screen"] is True and to_dict(flag(precise))["screen"] is False
     assert to_dict(result)["confidence"] == "low"
     assert any("coarse call-graph screen" in w for w in to_dict(result)["warnings"])
+
+
+def test_to_dict_screen_key_separates_a_screen_from_a_low_confidence_slice():
+    # A fact-file verdict on a severity-2 source and a screen verdict both read "low"; the dict says which is which.
+    slice_low = to_dict(flag({"authz_slice": [{"node": "h", "source_kind": "in_handle"}]}))
+    screen_low = to_dict(flag({"authz_slice": [{"node": "RpcServerInqCallAttributesW", "source_kind": "client_pid"}],
+                               "screen": True}))
+    assert slice_low["confidence"] == "low" and screen_low["confidence"] == "low"
+    assert slice_low["screen"] is False and screen_low["screen"] is True
+    assert json.dumps(screen_low)
+
+
+def test_local_client_pid_source_is_not_labelled_as_rpcserverinqcallattributes():
+    # I_RpcBindingInqLocalClientPID maps to client_pid; the report must not name only RpcServerInqCallAttributes.
+    calls = [("I_RpcBindingInqLocalClientPID", 0x2000)]
+    result = flag(screen_facts("Svc::Op", 0x1000, calls))
+    data = to_dict(result)
+    assert data["wire_identity_source"]["kind"] == "client_pid"
+    assert "I_RpcBindingInqLocalClientPID" in data["wire_identity_source"]["label"]
+    assert "I_RpcBindingInqLocalClientPID" in data["wire_identity_source"]["detail"]
+    assert "I_RpcBindingInqLocalClientPID" in plaintext(result)
+    assert "(RPC client PID (RpcServerInqCallAttributes / I\\_RpcBindingInqLocalClientPID))" in markdown(result)

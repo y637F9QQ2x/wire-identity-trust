@@ -2,8 +2,9 @@
 
 This is the named finding the plugin produces (the confused-deputy tell): a
 handler makes an authorization decision whose operand traces to a wire-supplied
-identity AND no impersonation of the caller token reaches the decision site.  The backward slice and the impersonation sites are the input
-facts; the verdict is the composition.
+identity AND no impersonation of the caller token reaches the decision site.
+The backward slice and the impersonation sites are the input facts; the verdict
+is the composition.
 
 Verdicts:
     wire-identity-trusted  a wire-supplied identity drives the decision and no
@@ -25,7 +26,7 @@ from .slice import SliceAnalysis, SliceNode, analyze_slice
 
 __all__ = [
     "IMPERSONATION_GUARDED", "INDETERMINATE_TRUNCATED", "MAX_IMPERSONATION_SITES", "NO_WIRE_IDENTITY",
-    "SCREEN_NO_WIRE_WARNING", "SCREEN_WARNING", "WIRE_IDENTITY_TRUSTED", "ImpersonationSite", "Verdict", "flag",
+    "SCREEN_CAP_WARNING", "SCREEN_NO_WIRE_WARNING", "SCREEN_WARNING", "WIRE_IDENTITY_TRUSTED", "ImpersonationSite", "Verdict", "flag",
 ]
 
 WIRE_IDENTITY_TRUSTED = "wire-identity-trusted"
@@ -156,8 +157,9 @@ def _confidence(analysis: SliceAnalysis, result: str) -> str:
 _SCREEN_CAPPED = ("high", "medium")
 
 SCREEN_WARNING = ("coarse call-graph screen: no backward slice was used and the decision site is the function "
-                  "entry, so the confidence is capped at low; feed a backward slice through the fact file for a "
-                  "path-precise verdict")
+                  "entry; feed a backward slice through the fact file for a path-precise verdict")
+#: Added only when the screen actually lowered the confidence (a high or medium call became low).
+SCREEN_CAP_WARNING = "the coarse screen capped the confidence at low"
 SCREEN_NO_WIRE_WARNING = ("the call-graph screen cannot see [in] parameters or request-buffer fields, so "
                           "no-wire-identity here only means no wire-source API call was found, not that the "
                           "decision is free of wire-supplied identity")
@@ -223,9 +225,10 @@ def flag(data: object, *, should_cancel: Optional[Callable[[], bool]] = None) ->
     screen = data.get("screen") is True
     confidence = _confidence(analysis, result)
     if screen:
+        warnings.append(SCREEN_WARNING)
         if confidence in _SCREEN_CAPPED:
             confidence = "low"
-        warnings.append(SCREEN_WARNING)
+            warnings.append(SCREEN_CAP_WARNING)
         if result == NO_WIRE_IDENTITY:
             warnings.append(SCREEN_NO_WIRE_WARNING)
 

@@ -10,9 +10,9 @@ tables as the headless path.
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-__all__ = ["impersonation_api", "normalize_api", "wire_source_api"]
+__all__ = ["impersonation_api", "normalize_api", "screen_facts", "wire_source_api"]
 
 #: Client-impersonation APIs; the presence of one means the caller token is impersonated.
 #: A tuple (not a set) keeps the core free of module-level mutable state.
@@ -66,3 +66,40 @@ def wire_source_api(name: str) -> Optional[str]:
         if candidate == key:
             return kind
     return None
+
+
+def screen_facts(handler: object, handler_addr: object, calls: Iterable[Tuple[str, object]]) -> Dict[str, Any]:
+    """Build the coarse call-graph screen fact table for one handler from its callee names.
+
+    ``calls`` yields ``(name, address)`` pairs.  Names are de-duplicated by their
+    normalized form, so decorated spellings of one API count once.  A wire-source
+    API becomes a slice node; a client-impersonation API becomes an impersonation
+    site reported as on-path (a call graph cannot prove which path a call lies on,
+    and on-path is the conservative choice: it suppresses the flag).  The decision
+    site is the handler entry and the table carries ``"screen": True``, so
+    :func:`~wire_identity_trust.core.verdict.flag` caps the confidence and says the
+    result is a screen.  The in-view screen and any headless caller share this one
+    builder, so both give the same verdict and confidence for the same calls.
+    """
+    name = handler.strip() if isinstance(handler, str) and handler.strip() else "handler"
+    authz_slice: List[Dict[str, Any]] = []
+    impersonation_sites: List[Dict[str, Any]] = []
+    seen = set()
+    for callee_name, addr in calls:
+        key = normalize_api(callee_name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kind = wire_source_api(callee_name)
+        if kind is not None:
+            authz_slice.append({"node": callee_name, "source_kind": kind, "addr": addr})
+        elif impersonation_api(callee_name):
+            impersonation_sites.append({"api": callee_name, "addr": addr, "on_path": True})
+    return {
+        "handler": name,
+        "handler_addr": handler_addr,
+        "authz_decision_site": {"node": name, "addr": handler_addr},
+        "authz_slice": authz_slice,
+        "impersonation_sites": impersonation_sites,
+        "screen": True,
+    }

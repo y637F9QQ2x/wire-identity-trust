@@ -253,7 +253,7 @@ def test_log_levels():
 
 
 def test_collect_from_function_sees_local_client_pid_and_alpc_impersonation():
-    # ULTRACODE-B a7 + alpc-impersonation-apis, through the in-view screen.
+    # The local client PID API and the ALPC impersonation APIs, through the in-view screen.
     bv = _view()
     handler = _func_named(bv, 0x1000, "Svc::Op")
     handler.callees = [
@@ -263,3 +263,20 @@ def test_collect_from_function_sees_local_client_pid_and_alpc_impersonation():
     data = adapter.collect_from_function(bv, handler)
     assert [n["source_kind"] for n in data["authz_slice"]] == ["client_pid"]
     assert [s["api"] for s in data["impersonation_sites"]] == ["NtAlpcImpersonateClientOfPort"]
+
+
+
+def test_collect_from_function_uses_the_shared_core_screen_builder():
+    # The in-view screen and a headless caller build the same fact table, so they give the same confidence.
+    from wire_identity_trust.core.apis import screen_facts
+
+    bv = _view()
+    handler = _func_named(bv, 0x1000, "Svc::Op")
+    handler.callees = [
+        _func_named(bv, 0x2000, "GetNamedPipeClientProcessId"),
+        _func_named(bv, 0x2100, "RpcImpersonateClient"),
+    ]
+    data = adapter.collect_from_function(bv, handler)
+    expected = screen_facts("Svc::Op", 0x1000, [("GetNamedPipeClientProcessId", 0x2000),
+                                                ("RpcImpersonateClient", 0x2100)])
+    assert data == expected and data["screen"] is True
