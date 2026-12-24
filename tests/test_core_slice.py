@@ -120,7 +120,7 @@ def test_alternate_key_names():
 
 
 def test_should_cancel_interrupts_the_analysis():
-    # Regression (finding 7): the cancellation poll is wired into the hot path, not dead code.
+    # Regression: the cancellation poll is wired into the hot path, not dead code.
     with pytest.raises(AnalysisCancelled):
         analyze_slice([{"node": "x", "source_kind": "in_pid"}], should_cancel=lambda: True)
 
@@ -131,20 +131,20 @@ def test_should_cancel_false_runs_normally():
 
 
 def test_huge_hex_address_string_is_dropped_not_crashing():
-    # Regression (finding 1): a monster power-of-two-base address string must not survive into a node.
+    # Regression: a monster power-of-two-base address string must not survive into a node.
     analysis = analyze_slice([{"node": "x", "source_kind": "in_sid", "addr": "0x" + "f" * 4000}])
     assert analysis.nodes[0].addr is None
 
 
 def test_zero_padded_decimal_address_is_parsed():
-    # Regression (finding 4): a leading-zero decimal address is read, not silently dropped.
+    # Regression: a leading-zero decimal address is read, not silently dropped.
     analysis = analyze_slice([{"node": "x", "source_kind": "in_sid", "addr": "0123"}])
     assert analysis.nodes[0].addr == 123
 
 
 @pytest.mark.parametrize("value", ["false", "no", "0", 2, [1]])
 def test_string_decision_flag_is_not_chosen_as_the_decision_site(value):
-    # Regression (A-A2): {"decision": "false"} used to be bool("false") == True.
+    # Regression: {"decision": "false"} used to be bool("false") == True.
     analysis = analyze_slice([{"node": "first", "source_kind": "local_var"},
                               {"node": "bogus", "source_kind": "local_var", "decision": value},
                               {"node": "real", "source_kind": "local_var", "decision": True}])
@@ -154,7 +154,7 @@ def test_string_decision_flag_is_not_chosen_as_the_decision_site(value):
 
 @pytest.mark.parametrize("value", [123, None, ["in_pid"], {"kind": "in_pid"}, 1.5, True])
 def test_non_string_source_kind_is_warned_not_silently_dropped(value):
-    # Regression (A-A3): a non-string or null source kind became "unspecified" with no warning.
+    # Regression: a non-string or null source kind became "unspecified" with no warning.
     analysis = analyze_slice([{"node": "x", "source_kind": value}, {"node": "y", "source_kind": value}])
     assert not analysis.reaches_wire
     assert all(n.source.kind == "unspecified" for n in analysis.nodes)
@@ -167,7 +167,7 @@ def test_missing_source_kind_is_not_warned_as_malformed():
 
 
 def test_none_source_kind_falls_through_to_a_usable_later_alias():
-    # Regression (A-A3): {"source_kind": None, "kind": "in_pid"} dropped the in_pid wire source.
+    # Regression: {"source_kind": None, "kind": "in_pid"} dropped the in_pid wire source.
     analysis = analyze_slice([{"node": "pid", "source_kind": None, "kind": "in_pid"}])
     assert analysis.reaches_wire and analysis.primary_wire.source.kind == "in_pid"
     assert not any("not a string" in w for w in analysis.warnings)

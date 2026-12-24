@@ -80,7 +80,7 @@ def test_load_fact_file_not_an_object(tmp_path):
 
 
 def test_load_fact_file_deeply_nested_json_raises_parse_error_not_recursion(tmp_path):
-    # Regression (finding 2): json.loads raises RecursionError (a RuntimeError), which must be caught.
+    # Regression: json.loads raises RecursionError (a RuntimeError), which must be caught.
     path = tmp_path / "deep.json"
     path.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
     with pytest.raises(ParseError):
@@ -141,7 +141,7 @@ def test_collect_from_function_deduplicates_callees():
 
 
 def test_collect_from_function_finds_imported_apis_with_no_function_object():
-    # Regression (B-B2): the real Function.callees leaves out imports, which have only a symbol (IAT slot).
+    # Regression: the real Function.callees leaves out imports, which have only a symbol (IAT slot).
     bv = _view()
     handler = _func_named(bv, 0x1000, "Svc::Op")
     bv.define_auto_symbol(bn.Symbol(bn.SymbolType.ImportAddressSymbol, 0x3000, "__imp_RpcServerInqCallAttributesW"))

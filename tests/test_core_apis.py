@@ -44,7 +44,7 @@ def test_wire_source_apis(name, kind):
     "__imp_RpcServerInqCallAttributesA", "RPCRT4!RpcServerInqCallAttributesW", "RpcServerInqCallAttributesW@8",
 ])
 def test_wire_source_api_matches_the_real_suffixed_exports(name):
-    # Regression (A-A1): rpcrt4.dll exports only the W/A forms, so a real binary imports a suffixed name.
+    # Regression: rpcrt4.dll exports only the W/A forms, so a real binary imports a suffixed name.
     assert wire_source_api(name) == "client_pid"
 
 
@@ -61,7 +61,7 @@ def test_normalize_strips_decoration():
 
 
 def test_classification_needs_no_binary_ninja():
-    # Regression (finding 8): the screen classifier is pure stdlib logic, usable headless.
+    # Regression: the screen classifier is pure stdlib logic, usable headless.
     import sys
 
     assert "binaryninja" not in sys.modules.get("wire_identity_trust.core.apis").__dict__

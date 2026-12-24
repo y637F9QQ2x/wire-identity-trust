@@ -45,7 +45,7 @@ def test_flag_from_file_without_a_file_returns_none():
 
 
 def test_flag_from_file_cancelled_task_returns_none_and_presents_nothing(tmp_path, monkeypatch):
-    # Regression (finding 7): a cancelled analysis yields no verdict and no report.
+    # Regression: a cancelled analysis yields no verdict and no report.
     from wire_identity_trust.core.errors import AnalysisCancelled
 
     def cancelled(_data, **_kwargs):
@@ -89,7 +89,7 @@ def _deferred_start(monkeypatch):
 
 
 def test_parse_error_is_reported_from_the_task_when_it_runs_asynchronously(tmp_path, monkeypatch):
-    # Regression (B-B1): on the real API run() finishes after the command returned, so the
+    # Regression: on the real API run() finishes after the command returned, so the
     # ParseError must be reported from run() itself, not read back from task.error after start().
     pending = _deferred_start(monkeypatch)
     bv = _view()
@@ -113,7 +113,7 @@ def test_screen_parse_error_uses_the_screen_wording(monkeypatch):
 
 
 def test_unexpected_failure_in_the_task_is_logged_and_shown(tmp_path, monkeypatch):
-    # Regression (B-B3): an exception on the worker thread escapes the command's _safe wrapper,
+    # Regression: an exception on the worker thread escapes the command's _safe wrapper,
     # so run() itself must log it at error level and show a message instead of failing silently.
     def boom(*_args, **_kwargs):
         raise RuntimeError("report rendering exploded")

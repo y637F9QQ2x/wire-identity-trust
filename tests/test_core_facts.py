@@ -43,7 +43,7 @@ def test_out_of_range_integers_are_dropped():
 
 
 def test_huge_power_of_two_base_string_is_bounded_and_json_safe():
-    # Regression (finding 1): a ~4000-char hex string bypasses CPython's int-string digit limit and
+    # Regression: a ~4000-char hex string bypasses CPython's int-string digit limit and
     # parses to a 5000+ digit int.  as_address must drop it so no such int reaches json.dumps.
     monster = "0x" + "f" * 4000
     assert as_address(monster) is None
@@ -64,7 +64,7 @@ def test_first_present_returns_first_match_else_none():
 
 
 def test_first_present_skips_a_none_value_for_a_usable_later_alias():
-    # Regression (A-A3): {"source_kind": None, "kind": "in_pid"} must read the later alias.
+    # Regression: {"source_kind": None, "kind": "in_pid"} must read the later alias.
     assert first_present({"a": None, "b": 2}, ("a", "b")) == 2
     assert first_present({"a": None, "b": None}, ("a", "b")) is None
     assert first_present({"a": 0, "b": 2}, ("a", "b")) == 0  # a falsy non-None value is still used
@@ -72,7 +72,7 @@ def test_first_present_skips_a_none_value_for_a_usable_later_alias():
 
 
 def test_as_flag_reads_only_real_booleans():
-    # Regression (A-A2): bool("false") is True, so string booleans must not be read as flags.
+    # Regression: bool("false") is True, so string booleans must not be read as flags.
     assert as_flag(True) is True and as_flag(False) is False
     assert as_flag(1) is True and as_flag(0) is False
     for value in ("false", "no", "0", "true", "", 2, -1, 0x10, 1.0, [], {}, None):

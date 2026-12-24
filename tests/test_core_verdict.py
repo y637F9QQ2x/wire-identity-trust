@@ -114,7 +114,7 @@ def test_api_label_defaults_when_missing():
 
 
 def test_truncated_slice_without_wire_source_is_indeterminate_not_safe():
-    # Regression (finding 3): a wire source past the cap must not read as a clean no-wire-identity.
+    # Regression: a wire source past the cap must not read as a clean no-wire-identity.
     big = [{"node": f"n{i}", "source_kind": "local_var"} for i in range(MAX_SLICE_NODES + 1)]
     result = flag({"authz_slice": big})
     assert result.verdict == INDETERMINATE_TRUNCATED and result.indeterminate
@@ -123,7 +123,7 @@ def test_truncated_slice_without_wire_source_is_indeterminate_not_safe():
 
 
 def test_truncated_impersonation_sites_withhold_the_dangerous_verdict():
-    # Regression (finding 6): an on-path guard past the cap must not leave a false confused-deputy hit.
+    # Regression: an on-path guard past the cap must not leave a false confused-deputy hit.
     sites = [{"on_path": False} for _ in range(MAX_IMPERSONATION_SITES + 1)]
     result = flag({"authz_slice": [{"source_kind": "in_pid"}], "impersonation_sites": sites})
     assert result.verdict == INDETERMINATE_TRUNCATED and result.indeterminate
@@ -148,7 +148,7 @@ def test_untruncated_inputs_set_impersonation_truncated_false():
 
 
 def test_should_cancel_interrupts_the_slice_phase():
-    # Regression (finding 7): flag honors the cancellation poll on its hot path.
+    # Regression: flag honors the cancellation poll on its hot path.
     with pytest.raises(AnalysisCancelled):
         flag({"authz_slice": [{"source_kind": "in_pid"}]}, should_cancel=lambda: True)
 
@@ -174,14 +174,14 @@ def test_should_cancel_poll_runs_through_both_loops_without_cancelling():
 
 
 def test_handler_addr_out_of_range_is_dropped():
-    # Regression (finding 1): a monster handler address string never reaches the verdict as a huge int.
+    # Regression: a monster handler address string never reaches the verdict as a huge int.
     result = flag({"authz_slice": [], "handler_addr": "0x" + "f" * 4000})
     assert result.handler_addr is None
 
 
 @pytest.mark.parametrize("value", ["false", "no", "0", "true", "yes", 2, "0x10", [True]])
 def test_string_on_path_flag_does_not_count_as_on_path(value):
-    # Regression (A-A2): {"on_path": "false"} used to be bool("false") == True, which flipped a
+    # Regression: {"on_path": "false"} used to be bool("false") == True, which flipped a
     # wire-identity-trusted finding to impersonation-guarded with no warning.
     result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
                    "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": value}]})
@@ -200,7 +200,7 @@ def test_real_boolean_on_path_flags_are_read(value, expected):
 
 
 def test_a_none_on_path_falls_through_to_a_later_alias():
-    # Regression (A-A3): a None under the first alias must not hide a usable later alias.
+    # Regression: a None under the first alias must not hide a usable later alias.
     result = flag({"authz_slice": [{"node": "pid", "source_kind": "in_pid"}],
                    "impersonation_sites": [{"api": "RpcImpersonateClient", "on_path": None, "onpath": True}]})
     assert result.verdict == IMPERSONATION_GUARDED

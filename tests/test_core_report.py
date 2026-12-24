@@ -96,7 +96,7 @@ def test_warnings_appear_in_both_renderings():
 
 
 def test_to_dict_is_json_safe_with_a_monster_address():
-    # Regression (finding 1): a huge power-of-two-base address string must not make json.dumps raise.
+    # Regression: a huge power-of-two-base address string must not make json.dumps raise.
     data = {"authz_slice": [{"node": "x", "source_kind": "in_sid", "addr": "0x" + "f" * 4000}],
             "handler_addr": "0o" + "7" * 4000}
     payload = to_dict(flag(data))
@@ -106,7 +106,7 @@ def test_to_dict_is_json_safe_with_a_monster_address():
 
 
 def test_to_dict_exposes_impersonation_truncation_flag():
-    # Regression (finding 6): a machine-readable flag accompanies the dropped-site case.
+    # Regression: a machine-readable flag accompanies the dropped-site case.
     sites = [{"on_path": False} for _ in range(MAX_IMPERSONATION_SITES + 1)]
     payload = to_dict(flag({"authz_slice": [{"source_kind": "in_pid"}], "impersonation_sites": sites}))
     assert payload["impersonation_sites_truncated"] is True
@@ -127,7 +127,7 @@ def test_indeterminate_verdict_renders_everywhere():
 
 
 def test_truncated_slice_counts_print_at_least_and_total_stays_exact():
-    # Regression (A-A4): counts past the node cap are lower bounds and must say "at least".
+    # Regression: counts past the node cap are lower bounds and must say "at least".
     data = {"authz_slice": [{"node": f"n{i}", "source_kind": "local_var"} for i in range(MAX_SLICE_NODES + 7)]}
     result = flag(data)
     text = plaintext(result)
