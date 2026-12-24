@@ -1,10 +1,9 @@
 """Pair a wire-identity authz source with the absence of impersonation on the deciding path.
 
-This is the named finding the plugin produces (the confused-deputy tell): a
-handler makes an authorization decision whose operand traces to a wire-supplied
-identity AND no impersonation of the caller token reaches the decision site.
-The backward slice and the impersonation sites are the input facts; the verdict
-is the composition.
+The plugin flags a handler when its authorization decision has an operand that
+traces to a wire-supplied identity and no impersonation of the caller token
+reaches the decision site (a confused deputy).  The backward slice and the
+impersonation sites are the input facts; the verdict combines them.
 
 Verdicts:
     wire-identity-trusted  a wire-supplied identity drives the decision and no
@@ -13,6 +12,9 @@ Verdicts:
                            impersonated on the deciding path, so the kernel
                            verifies the identity before the decision.
     no-wire-identity       the decision operand does not trace to a wire source.
+    indeterminate-truncated
+                           a hard cap truncated data the verdict depends on,
+                           so the verdict is withheld.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ NO_WIRE_IDENTITY = "no-wire-identity"
 #: The verdict is withheld rather than reported as a (possibly wrong) safe or dangerous call.
 INDETERMINATE_TRUNCATED = "indeterminate-truncated"
 
-#: CWE weaknesses this plugin operationalizes at the binary/IL layer.
+#: CWE ids attached to a wire-identity-trusted verdict.
 _CWE = ("CWE-807", "CWE-290", "CWE-441")
 
 #: Hard cap on the number of impersonation sites processed.
