@@ -2,8 +2,9 @@
 
 Maps a (possibly decorated) function name to its wire-identity source kind, or to
 whether it impersonates the caller.  This is pure string logic with no Binary
-Ninja dependency, so the headless orchestrator can screen a handler from a
-supplied call graph (a list of callee names) without a Binary Ninja analysis.
+Ninja dependency, so a headless caller (such as bn-orchestrator-mcp) can screen
+a handler from a supplied call graph (a list of callee names) without a Binary
+Ninja analysis.
 The Binary Ninja adapter re-exports these so the in-view screen uses the same
 tables as the headless path.
 """

@@ -3,8 +3,8 @@
 Both the slice analysis and the verdict read addresses and keyed values out of
 the fact dict the caller supplies.  Centralizing that here keeps one definition
 of what a plausible address is, so no out-of-range integer can ever reach the
-orchestrator result dict (where it would make ``json.dumps`` raise), and so a
-zero-padded decimal address is read rather than silently dropped.
+result dict of ``report.to_dict`` (where it would make ``json.dumps`` raise),
+and so a zero-padded decimal address is read rather than silently dropped.
 """
 
 from __future__ import annotations

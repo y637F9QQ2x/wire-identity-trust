@@ -6,11 +6,12 @@ so that wrong argument lists fail here as they would in the product.
 Module-level lists record what the plugin did; ``reset()`` clears every piece
 of shared state between tests.
 
-``BinaryView.parse_types_from_string`` implements a small C declaration parser
-for the subset the plugin emits (structs, ``__packed``, ``__padding``,
-typedefs, backtick-quoted names, pointers and arrays).  It computes packed
-member offsets, rejects unknown or incomplete types like Clang would, and
-raises ``SyntaxError`` on malformed input.
+The plugin uses commands, settings, logging, background tasks, prompts,
+reports, functions with their callees, symbols and comments.  The stand-in
+also models types, segments, sections and metadata, and
+``BinaryView.parse_types_from_string`` keeps a small C declaration parser
+(structs, ``__packed``, ``__padding``, typedefs, pointers and arrays); this
+plugin defines no types, so none of its tests call that parser.
 """
 
 from __future__ import annotations

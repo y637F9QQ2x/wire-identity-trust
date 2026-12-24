@@ -1,6 +1,6 @@
 """Windows IPC API-name classification (the headless-screen primitive).
 
-These live in the core so the orchestrator can screen a handler from a supplied
+These live in the core so a headless caller can screen a handler from a supplied
 call graph with no Binary Ninja present; ``test_engineering_rules`` proves the
 module imports only the standard library.
 """

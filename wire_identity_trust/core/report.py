@@ -48,7 +48,11 @@ def _source_dict(node: Optional[SliceNode]) -> Optional[Dict[str, object]]:
 
 
 def to_dict(verdict: Verdict) -> Dict[str, object]:
-    """The orchestrator tool result.  The four contract keys come first, then supporting detail."""
+    """The result as a JSON-ready dict.
+
+    ``wire_identity_source``, ``authz_decision_site``, ``impersonation_present`` and ``verdict``
+    come first, then supporting detail.
+    """
     analysis = verdict.slice
     decision = None
     if verdict.decision_node is not None or verdict.decision_addr is not None:
