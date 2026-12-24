@@ -31,7 +31,7 @@ identity has severity 4 or 5 and the decision site is known, `medium` at severit
 `low` below that. `impersonation-guarded` is `medium`, `no-wire-identity` is `n/a` and
 `indeterminate-truncated` is `indeterminate`.
 
-Recognized source kinds (`Show Source-Kind Reference` prints the same table with a sentence per kind):
+Recognized source kinds (`Show Source-Kind Reference` prints these kinds with a one-sentence meaning each):
 
 | Source kind | Category | Severity | Value |
 | --- | --- | --- | --- |
@@ -42,11 +42,11 @@ Recognized source kinds (`Show Source-Kind Reference` prints the same table with
 | `client_pid` | wire | 3 | the `RpcServerInqCallAttributes` `ClientPID` or the `I_RpcBindingInqLocalClientPID` result |
 | `in_string` | wire | 3 | an `[in]` string parameter (a name, path or account) |
 | `in_handle` | wire | 2 | an `[in]` handle parameter |
-| `impersonation_token` | local | 0 | a token obtained after impersonating the caller |
-| `server_identity` | local | 0 | the server's own PID or SID |
-| `kernel_verified` | local | 0 | an identity the kernel verified for this call |
 | `constant` | local | 0 | a compile-time constant |
+| `impersonation_token` | local | 0 | a token obtained after impersonating the caller |
+| `kernel_verified` | local | 0 | an identity the kernel verified for this call |
 | `local_var` | local | 0 | a value computed locally without caller input |
+| `server_identity` | local | 0 | the server's own PID or SID |
 
 Case and punctuation are ignored when a kind is matched, and some aliases are accepted (for example `pid`
 for `in_pid` or `buffer` for `buffer_field`). Any other string counts as unknown: neither wire-supplied nor
@@ -100,11 +100,11 @@ walk, and write it in this form:
 }
 ```
 
-`authz_slice` holds the slice; the other keys are optional. Each slice node names a value the decision operand depends on and gives
-its `source_kind`. The decision site is `authz_decision_site` when present, else the node marked
-`"decision": true`, else the first node. Each `impersonation_sites` entry names a client-impersonation call
-and says in `on_path` whether it lies on the deciding path; the plugin takes that flag as given and accepts
-any API name there. An entry without `on_path` is treated as off-path, and a warning is recorded.
+`authz_slice` holds the slice; the other keys are optional. Each slice node names a value the decision operand
+depends on and gives its `source_kind`. The decision site is `authz_decision_site` when present, else the node
+marked `"decision": true`, else the first node. Each `impersonation_sites` entry names a client-impersonation
+call and says in `on_path` whether it lies on the deciding path; the plugin takes that flag as given and
+accepts any API name there. An entry without `on_path` is treated as off-path, and a warning is recorded.
 
 ## Settings
 
@@ -118,13 +118,12 @@ Under `Settings > Wire-Identity Trust Flagger`:
 ## How it works
 
 Each slice node is classified by its source kind as wire-supplied, local or unknown. With no wire-supplied
-node the verdict is `no-wire-identity`. Otherwise an impersonation site with `on_path` set gives
-`impersonation-guarded`, and its absence gives `wire-identity-trusted`. Two checks then account for the
-caps: a truncated slice turns `no-wire-identity` into `indeterminate-truncated`, because a wire-supplied
-identity could be among the dropped nodes, and a truncated impersonation-site list does the same to
-`wire-identity-trusted`, because an on-path impersonation could be among the dropped sites. The other
-verdicts stand, since the missing data cannot remove a wire source or an on-path impersonation already
-seen.
+identity the verdict is `no-wire-identity`. Otherwise an impersonation site with `on_path` set gives
+`impersonation-guarded`, and its absence gives `wire-identity-trusted`. Two checks then account for the caps:
+a truncated slice turns `no-wire-identity` into `indeterminate-truncated`, because a wire-supplied identity
+could be among the dropped nodes, and a truncated impersonation-site list does the same to
+`wire-identity-trusted`, because an on-path impersonation could be among the dropped sites. The other verdicts
+stand, since the missing data cannot remove a wire-supplied identity or an on-path impersonation already seen.
 
 The screen builds the same kind of fact table from the current function's callees. Its wire-source APIs
 are `RpcServerInqCallAttributes` (with its `A`, `W` and `Ex` forms), `I_RpcBindingInqLocalClientPID` and
@@ -141,15 +140,16 @@ decision site is the function entry, and a `high` or `medium` confidence is lowe
   over-approximates data flow, so a node in it is something the operand can depend on, not proof that it
   always does.
 - The screen cannot see `[in]` parameters or request-buffer fields, and it cannot tell which path an
-  impersonation call lies on. A handler that calls a wire-source API and impersonates only on another path
-  is therefore reported as `impersonation-guarded`, and a screen `no-wire-identity` only means no wire-source API call was found.
-  Screen reports and warnings say they came from the screen, and the handler comment reads
+  impersonation call lies on. A handler that calls a wire-source API and impersonates only on another path is
+  therefore reported as `impersonation-guarded`, and a screen `no-wire-identity` only means no wire-source API
+  call was found. Screen reports and warnings say they came from the screen, and the handler comment reads
   `[wire-identity-trust] screen: ...`.
 - A `wire-identity-trusted` verdict marks a handler to test. It does not prove the handler is exploitable.
-- Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap,
-  a warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation
-  could hide a wire source (a capped slice with no wire source seen) or an on-path impersonation (a capped
-  site list behind a `wire-identity-trusted` verdict), the verdict is withheld as `indeterminate-truncated`.
+- Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap, a
+  warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation
+  could hide a wire-supplied identity (a capped slice with no wire-supplied identity seen) or an on-path
+  impersonation (a capped site list behind a `wire-identity-trusted` verdict), the verdict is withheld as
+  `indeterminate-truncated`.
 
 ## Prior art
 
