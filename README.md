@@ -68,7 +68,7 @@ comment at that address (see Settings).
 
 ```json
 {
-  "handler": "CamSvc::GetProcessImage",
+  "handler": "ExampleSvc::QueryProcess",
   "handler_addr": 4198400,
   "authz_decision_site": {"node": "owner_check", "addr": 4198528},
   "authz_slice": [

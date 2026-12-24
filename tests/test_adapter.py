@@ -107,13 +107,13 @@ def test_load_fact_file_too_big(tmp_path, monkeypatch):
 
 def test_collect_from_function_flags_wire_source_without_impersonation():
     bv = _view()
-    handler = _func_named(bv, 0x1000, "CamSvc::GetImage")
+    handler = _func_named(bv, 0x1000, "ExampleSvc::Query")
     handler.callees = [
         _func_named(bv, 0x2000, "RpcServerInqCallAttributes"),
         _func_named(bv, 0x2100, "memcpy"),
     ]
     data = adapter.collect_from_function(bv, handler)
-    assert data["handler"] == "CamSvc::GetImage" and data["handler_addr"] == 0x1000
+    assert data["handler"] == "ExampleSvc::Query" and data["handler_addr"] == 0x1000
     assert data["screen"] is True
     assert len(data["authz_slice"]) == 1 and data["authz_slice"][0]["source_kind"] == "client_pid"
     assert data["impersonation_sites"] == []

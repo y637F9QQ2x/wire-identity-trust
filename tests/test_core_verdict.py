@@ -25,7 +25,7 @@ def test_no_wire_identity_when_slice_is_local():
 
 def test_wire_identity_trusted_when_no_impersonation_on_path():
     result = flag({
-        "handler": "CamSvc::GetProcessImage",
+        "handler": "ExampleSvc::QueryProcess",
         "handler_addr": 0x401000,
         "authz_slice": [
             {"node": "pid", "source_kind": "in_pid", "addr": 0x401020},
