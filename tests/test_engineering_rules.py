@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import io
 import os
+import re
 import sys
 import tokenize
 import unicodedata
@@ -294,8 +295,9 @@ def test_text_files_are_utf8_lf_without_bom():
 #: Signs of a machine's paths that no shipped file may contain; spelled in pieces so this file does not match
 #: itself.
 MACHINE_PATHS = tuple(a + b for a, b in ((b"/ho", b"me/"), (b"/Us", b"ers/"), (b"/ro", b"ot/"), (b":\\Us", b"ers"),
-                                         (b":/Us", b"ers"), (b"AppD", b"ata"), (b":/To", b"ols"),
-                                         (b":\\To", b"ols")))
+                                         (b":/Us", b"ers"), (b"AppD", b"ata")))
+#: Any absolute Windows path (a drive letter, a colon, a slash or backslash, then a name).
+DRIVE_PATH = re.compile(rb"(?<![A-Za-z0-9])[A-Za-z]:[\\/][A-Za-z]")
 
 
 def test_shipped_files_name_no_machine_paths():
@@ -308,6 +310,8 @@ def test_shipped_files_name_no_machine_paths():
             raw = handle.read()
         for needle in MACHINE_PATHS:
             assert needle not in raw, (_rel(path), needle)
+        match = DRIVE_PATH.search(raw)
+        assert match is None, (_rel(path), match.group(0) if match else None)
 
 
 ATTRIBUTION_PHRASES = ("co-authored" + "-by", "generated " + "with cl" + "aude", "anthro" + "pic", "cl" + "aude" + ".ai")
