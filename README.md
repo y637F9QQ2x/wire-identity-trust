@@ -1,34 +1,56 @@
 # Wire-Identity Trust Flagger
 
-A Binary Ninja helper that flags privileged Windows IPC handlers (RPC, ALPC, COM/DCOM, WinRT, named pipe)
-whose authorization decision trusts a *wire-supplied identity* while no impersonation of the caller reaches
-the deciding path.
+Wire-Identity Trust Flagger reads a JSON fact file for one Windows IPC handler (the backward slice of its
+authorization-decision operand and the client-impersonation calls it makes) and reports whether the
+decision trusts an identity the caller sent. The result is one verdict per handler, shown as a Markdown
+report and, when the handler address is known, written as a comment at that address.
 
-A service that decides "is the caller allowed to do this?" from a value the caller sent over the wire, a
-PID or SID passed as a parameter, a `ClientPID` read from `RpcServerInqCallAttributes`, a
-`GetNamedPipeClientProcessId` result, or a field pulled out of the request buffer, instead of impersonating
-the caller so the kernel verifies the identity, is a confused deputy (CWE-807, CWE-290, CWE-441). This
-plugin consumes a backward slice of the authorization-decision operand (produced by a reverse-engineering
-workflow using Binary Ninja's data-flow analysis) and pairs the presence of a wire-identity source with the
-absence of impersonation on that path, emitting one of three verdicts, or `indeterminate-truncated` when a
-hard cap truncated data the verdict depends on.
+The pattern is a confused deputy (CWE-807, CWE-290, CWE-441). A server decides whether a caller may do
+something from a value the caller controls, such as a PID passed as a parameter, and does not impersonate
+the caller first, so the kernel never verifies who is calling. This README calls such a value a
+*wire-supplied identity*, and an API that returns one (for example `RpcServerInqCallAttributes`, whose
+`ClientPID` names the calling process) a *wire-source API*.
 
-The analysis core is pure Python and consumes structured facts only; it never parses raw bytes, so it can
-also run headless outside Binary Ninja.
+The flagger combines two facts from the input: whether any slice node is a wire-supplied identity, and
+whether an impersonation call lies on the deciding path. It reports one of three verdicts, or
+`indeterminate-truncated` when a hard cap cut off data the verdict depends on. The analysis core is pure
+Python and reads only these structured facts, never raw bytes, so it also runs headless outside Binary
+Ninja.
 
 ## Verdicts
 
 | Verdict | Meaning |
 | --- | --- |
-| `wire-identity-trusted` | The decision operand traces to a wire-supplied identity and no impersonation reaches the decision site. This is the confused-deputy tell. |
+| `wire-identity-trusted` | The decision operand traces to a wire-supplied identity and no impersonation call lies on the deciding path. Only this verdict carries the CWE ids. |
 | `impersonation-guarded` | A wire-supplied identity appears, but the caller is impersonated on the deciding path, so the decision runs against the kernel-verified caller. |
 | `no-wire-identity` | The decision operand does not trace to a wire-supplied identity. |
-| `indeterminate-truncated` | A hard cap truncated data the verdict depends on (a wire-supplied identity could sit past the slice cap, or an on-path impersonation past the site cap), so the call is withheld. See the warnings. |
+| `indeterminate-truncated` | A hard cap cut off data the verdict depends on (a wire-supplied identity could sit past the slice cap, or an on-path impersonation past the site cap), so the verdict is withheld. The warnings name the cap. |
 
-Wire-identity sources recognized: `[in]` PID / SID / string / handle parameters, the
-`RpcServerInqCallAttributes` `ClientPID`, a `GetNamedPipeClientProcessId` result, and request-buffer fields.
-Local (trusted) sources recognized: an impersonated caller token, the server's own identity, a
-kernel-verified identity, and compile-time constants.
+Each verdict comes with a confidence. `wire-identity-trusted` is `high` when its strongest wire-supplied
+identity has severity 4 or 5 and the decision site is known, `medium` at severity 3 or above otherwise, and
+`low` below that. `impersonation-guarded` is `medium`, `no-wire-identity` is `n/a` and
+`indeterminate-truncated` is `indeterminate`.
+
+Recognized source kinds (`Show Source-Kind Reference` prints the same table with a sentence per kind):
+
+| Source kind | Category | Severity | Value |
+| --- | --- | --- | --- |
+| `buffer_field` | wire | 5 | a field read out of the request buffer |
+| `in_sid` | wire | 5 | an `[in]` SID parameter |
+| `in_pid` | wire | 4 | an `[in]` process-id parameter |
+| `named_pipe_client_pid` | wire | 4 | a `GetNamedPipeClientProcessId` result |
+| `client_pid` | wire | 3 | the `RpcServerInqCallAttributes` `ClientPID` or the `I_RpcBindingInqLocalClientPID` result |
+| `in_string` | wire | 3 | an `[in]` string parameter (a name, path or account) |
+| `in_handle` | wire | 2 | an `[in]` handle parameter |
+| `impersonation_token` | local | 0 | a token obtained after impersonating the caller |
+| `server_identity` | local | 0 | the server's own PID or SID |
+| `kernel_verified` | local | 0 | an identity the kernel verified for this call |
+| `constant` | local | 0 | a compile-time constant |
+| `local_var` | local | 0 | a value computed locally without caller input |
+
+Case and punctuation are ignored when a kind is matched, and some aliases are accepted (for example `pid`
+for `in_pid` or `buffer` for `buffer_field`). Any other string counts as unknown: neither wire-supplied nor
+local.
 
 ## Installation
 
@@ -45,26 +67,23 @@ No third-party Python packages are required.
 
 The commands are under the `Plugins > Wire-Identity Trust Flagger` menu.
 
-- `Plugins > Wire-Identity Trust Flagger > Flag From Fact File...` reads a JSON fact file (a handler's
-  backward-slice export) and produces the path-precise verdict. This is the primary command. The fact file
-  is an object with `authz_slice` (the backward slice of the authorization-decision operand), an optional
-  `authz_decision_site`, an optional `impersonation_sites` list, and optional `handler` / `handler_addr`
-  labels. See "Fact-file format" below.
-- `Plugins > Wire-Identity Trust Flagger > Screen Function for Wire-Identity Trust` is a coarse pre-filter
-  on the current function. It classifies the function's call graph: it flags a function that calls a
-  wire-source API (`RpcServerInqCallAttributes`, `I_RpcBindingInqLocalClientPID`,
-  `GetNamedPipeClientProcessId`) and calls no client-impersonation API (the RPC, COM and named-pipe
-  impersonation calls, and the ALPC `NtAlpcImpersonateClientOfPort`,
-  `NtAlpcImpersonateClientContainerOfPort` and `NtImpersonateClientOfPort`). Use it to narrow a binary
-  down to handlers worth slicing; feed a real backward slice through the fact-file command for a precise
-  verdict.
-- `Plugins > Wire-Identity Trust Flagger > Show Source-Kind Reference` lists the source kinds the flagger
-  recognizes and how each is categorized.
+- `Plugins > Wire-Identity Trust Flagger > Flag From Fact File...` asks for a JSON fact file and reports the
+  verdict for the handler it describes. This is the primary command; the format is under "Fact-file
+  format" below.
+- `Plugins > Wire-Identity Trust Flagger > Screen Function for Wire-Identity Trust` checks which APIs the
+  current function calls. A function that calls a wire-source API and no client-impersonation API is
+  reported as `wire-identity-trusted`; any impersonation call is counted as on the deciding path. Use it
+  to pick the handlers worth slicing, then run the fact-file command on a backward slice of each.
+- `Plugins > Wire-Identity Trust Flagger > Show Source-Kind Reference` lists the recognized source kinds
+  with their category and severity.
 
-Each command shows a Markdown report. When a handler address is known, the verdict is also written as a
-comment at that address (see Settings).
+Each command shows a Markdown report. The flag and screen commands also write the verdict as a comment at
+the handler address when it is known (see Settings).
 
 ### Fact-file format
+
+Build the backward slice with any data-flow tool (for example Mole or Tanto) or from your own MLIL-SSA
+walk, and write it in this form:
 
 ```json
 {
@@ -81,10 +100,11 @@ comment at that address (see Settings).
 }
 ```
 
-Each `authz_slice` node names a value the decision operand depends on and its `source_kind` (any of the
-recognized kinds, or a free-form string that is treated as unknown). Each `impersonation_sites` entry
-reports a client-impersonation call and whether it lies on the deciding path (`on_path`). An impersonation
-site with no `on_path` flag is treated as off-path, and a warning is recorded.
+`authz_slice` holds the slice; the other keys are optional. Each slice node names a value the decision operand depends on and gives
+its `source_kind`. The decision site is `authz_decision_site` when present, else the node marked
+`"decision": true`, else the first node. Each `impersonation_sites` entry names a client-impersonation call
+and says in `on_path` whether it lies on the deciding path; the plugin takes that flag as given and accepts
+any API name there. An entry without `on_path` is treated as off-path, and a warning is recorded.
 
 ## Settings
 
@@ -93,34 +113,43 @@ Under `Settings > Wire-Identity Trust Flagger`:
 - `wire_identity_trust.annotateHandler` (Annotate the handler): write the verdict as a comment at the
   handler address. Default on.
 - `wire_identity_trust.onlyAnnotateFlagged` (Annotate only flagged handlers): write a comment only when the
-  verdict is `wire-identity-trusted`; off also annotates every other verdict. Default off.
+  verdict is `wire-identity-trusted`; when off, every verdict is written. Default off.
 
 ## How it works
 
-The generic backward slice is the *input* primitive, produced by Binary Ninja's data-flow analysis. This
-plugin is the *composition*: it classifies each slice node as a wire-supplied identity, a locally verified
-identity, or unknown; it reads the impersonation sites supplied for the deciding path; and it emits the
-named verdict only when a wire-supplied identity drives the decision and no impersonation reaches it. COM is
-handled by the same rule: a COM handler that reads a wire identity but still impersonates on the deciding
-path (for example via `CoImpersonateClient`) is reported as `impersonation-guarded`, not flagged.
+Each slice node is classified by its source kind as wire-supplied, local or unknown. With no wire-supplied
+node the verdict is `no-wire-identity`. Otherwise an impersonation site with `on_path` set gives
+`impersonation-guarded`, and its absence gives `wire-identity-trusted`. Two checks then account for the
+caps: a truncated slice turns `no-wire-identity` into `indeterminate-truncated`, because a wire-supplied
+identity could be among the dropped nodes, and a truncated impersonation-site list does the same to
+`wire-identity-trusted`, because an on-path impersonation could be among the dropped sites. The other
+verdicts stand, since the missing data cannot remove a wire source or an on-path impersonation already
+seen.
+
+The screen builds the same kind of fact table from the current function's callees. Its wire-source APIs
+are `RpcServerInqCallAttributes` (with its `A`, `W` and `Ex` forms), `I_RpcBindingInqLocalClientPID` and
+`GetNamedPipeClientProcessId`. Its impersonation APIs are `RpcImpersonateClient`, `RpcImpersonateClient2`,
+`RpcImpersonateClientContainer`, `CoImpersonateClient`, `ImpersonateClient`, `ImpersonateNamedPipeClient`,
+`ImpersonateLoggedOnUser`, `ImpersonateSecurityContext`, and the ALPC `NtAlpcImpersonateClientOfPort`,
+`NtAlpcImpersonateClientContainerOfPort` and `NtImpersonateClientOfPort` with their `Zw` forms. Import
+decoration (`__imp_` prefixes, `@N` suffixes, `Class::` qualifiers) is stripped before matching. The
+decision site is the function entry, and a `high` or `medium` confidence is lowered to `low`.
 
 ## Limitations
 
-- The plugin consumes facts it is given. The precision of the verdict is the precision of the supplied
-  backward slice and impersonation-site list. A backward slice over-approximates data flow, so a node in the
-  slice is treated as something the operand can depend on, not a proof that it always does.
-- The in-view screen is a coarse pre-filter. It sees only the wire-source APIs that are visible in the
-  call graph (`RpcServerInqCallAttributes`, `I_RpcBindingInqLocalClientPID`, `GetNamedPipeClientProcessId`)
-  and cannot see `[in]` parameters or request-buffer fields, and it cannot prove which path an impersonation
-  call lies on. A screen verdict is therefore capped at `low` confidence, its report and warnings say it
-  came from the screen, and its handler comment reads `[wire-identity-trust] screen: ...`. Use the
-  fact-file command for a path-precise result.
-- The plugin reports a trust-boundary pattern worth review. It does not prove exploitability, and a
-  confirmed finding still needs dynamic verification.
+- A verdict is only as precise as the supplied backward slice and impersonation-site list. A backward slice
+  over-approximates data flow, so a node in it is something the operand can depend on, not proof that it
+  always does.
+- The screen cannot see `[in]` parameters or request-buffer fields, and it cannot tell which path an
+  impersonation call lies on. A handler that calls a wire-source API and impersonates only on another path
+  is therefore reported as `impersonation-guarded`, and a screen `no-wire-identity` only means no wire-source API call was found.
+  Screen reports and warnings say they came from the screen, and the handler comment reads
+  `[wire-identity-trust] screen: ...`.
+- A `wire-identity-trusted` verdict marks a handler to test. It does not prove the handler is exploitable.
 - Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap,
   a warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation
   could hide a wire source (a capped slice with no wire source seen) or an on-path impersonation (a capped
-  site list behind a `wire-identity-trusted` call), the verdict is withheld as `indeterminate-truncated`.
+  site list behind a `wire-identity-trusted` verdict), the verdict is withheld as `indeterminate-truncated`.
 
 ## Prior art
 
@@ -170,7 +199,7 @@ python -m coverage run -m pytest tests/ -v
 python -m coverage report
 ```
 
-Core line and branch coverage is held at or above 90 percent. Optional, opt-in environment variables:
+Core line and branch coverage is held at or above 90 percent. Optional environment variables:
 
 | Variable | Effect |
 | --- | --- |
@@ -180,7 +209,7 @@ Core line and branch coverage is held at or above 90 percent. Optional, opt-in e
 
 ## License
 
-MIT. Third-party notices:
+Third-party notices:
 
 - `.github/PROVENANCE.md` records that `.github/workflows/release.yml` is Vector 35's sample-plugin release
   workflow, reused unmodified under the MIT License.
