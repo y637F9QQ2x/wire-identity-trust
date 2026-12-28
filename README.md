@@ -1,8 +1,8 @@
 # Wire-Identity Trust Flagger
 
 Wire-Identity Trust Flagger reads a JSON fact file for one Windows IPC handler (the backward slice of its
-authorization-decision operand and the client-impersonation calls it makes) and reports whether the
-decision trusts an identity the caller sent. The result is one verdict per handler, shown as a Markdown
+authorization-decision operand and the client-impersonation calls it makes) and reports, from those
+supplied facts, whether the decision trusts an identity the caller sent. The result is one verdict per handler, shown as a Markdown
 report and, when the handler address is known, written as a comment at that address.
 
 The pattern is a confused deputy (CWE-807, CWE-290, CWE-441). A server decides whether a caller may do
@@ -25,7 +25,7 @@ Ninja.
 | Verdict | Meaning |
 | --- | --- |
 | `wire-identity-trusted` | The decision operand traces to a wire-supplied identity and no impersonation call lies on the deciding path. Only this verdict carries the CWE ids. |
-| `impersonation-guarded` | A wire-supplied identity appears, but the caller is impersonated on the deciding path, so the decision runs against the kernel-verified caller. |
+| `impersonation-guarded` | A wire-supplied identity appears, but the facts mark an impersonation call on the deciding path, so the decision is taken to run against the kernel-verified caller. |
 | `no-wire-identity` | The decision operand does not trace to a wire-supplied identity. |
 | `indeterminate-truncated` | A hard cap cut off data the verdict depends on (a wire-supplied identity could sit past the slice cap, or an on-path impersonation past the site cap), so the verdict is withheld. The warnings name the cap. |
 
@@ -156,8 +156,11 @@ decision site is the function entry, and a `high` or `medium` confidence is lowe
   Windows service DLLs many screen `wire-identity-trusted` rows were functions that compare a caller-passed
   PID against the RPC client PID (the verification itself), only store or log the PID, or read other call
   attributes such as the protocol sequence. Treat every screen row, and its CWE ids, as a candidate to
-  slice, not as a finding.
+  slice with the fact-file command.
 - A `wire-identity-trusted` verdict marks a handler to test. It does not prove the handler is exploitable.
+- Measured so far only through the screen, on x64 Windows binaries; the fact-file command has not
+  been run on real slices, and other architectures are untested. On those files the screen's rows were
+  the same function list that an import cross-reference of the wire-source APIs gives.
 - Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap, a
   warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation
   could hide a wire-supplied identity (a capped slice with no wire-supplied identity seen) or an on-path
@@ -193,7 +196,7 @@ definitions, and credits the following related work:
 
 The concept of a weak PID/SID identity signal and the RPC/COM confused-deputy pattern is public research,
 notably writeups by James Forshaw / Google Project Zero on Windows identity trust and named-pipe client PID
-spoofing. This plugin detects that pattern as a named artifact at the binary/IL layer: what it adds is the
+spoofing. This plugin reports that pattern as a named verdict over supplied binary/IL facts: what it adds is the
 pairing of a wire-identity source in a supplied backward slice with the absence of an on-path impersonation,
 reported as one verdict per handler.
 
