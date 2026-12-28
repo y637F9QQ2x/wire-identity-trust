@@ -25,11 +25,31 @@ _SUMMARY: Tuple[Tuple[str, str], ...] = (
 )
 
 
+#: Summaries for a coarse-screen verdict (``Verdict.screen``). The screen only sees which APIs the
+#: function calls directly, so its summaries state that and never claim what a decision operand traces to.
+_SCREEN_SUMMARY: Tuple[Tuple[str, str], ...] = (
+    (WIRE_IDENTITY_TRUSTED,
+     "The function directly calls a wire-source API and no client-impersonation API (call-graph screen). "
+     "The screen does not show that an authorization decision uses the value or that no callee impersonates; "
+     "slice the handler to confirm this confused-deputy candidate."),
+    ("impersonation-guarded",
+     "The function directly calls a wire-source API and a client-impersonation API (call-graph screen). "
+     "The screen cannot tell whether the impersonation lies on the deciding path."),
+    (NO_WIRE_IDENTITY,
+     "The function calls no wire-source API directly (call-graph screen). [in] parameters and request-buffer "
+     "fields are not seen by the screen."),
+)
+
 #: The extra report line for a coarse-screen verdict (``Verdict.screen``).
 _SCREEN_LINE = "coarse call-graph screen, no backward slice; the decision site is the function entry"
 
 
-def verdict_summary(result: str) -> str:
+def verdict_summary(result: str, screen: bool = False) -> str:
+    """The one-sentence summary of ``result``; ``screen=True`` gives the call-graph screen wording."""
+    if screen:
+        for name, text in _SCREEN_SUMMARY:
+            if name == result:
+                return text
     for name, text in _SUMMARY:
         if name == result:
             return text
@@ -64,7 +84,7 @@ def to_dict(verdict: Verdict) -> Dict[str, object]:
         "verdict": verdict.verdict,
         "handler": verdict.handler,
         "handler_addr": verdict.handler_addr,
-        "summary": verdict_summary(verdict.verdict),
+        "summary": verdict_summary(verdict.verdict, verdict.screen),
         "confidence": verdict.confidence,
         "cwe": list(verdict.cwe),
         "impersonation_present_anywhere": verdict.impersonation_anywhere,
@@ -95,7 +115,7 @@ def plaintext(verdict: Verdict) -> str:
         lines.append(f"Handler address: {verdict.handler_addr:#x}")
     lines.append("")
     lines.append(f"Verdict: {verdict.verdict}")
-    lines.append(f"  {verdict_summary(verdict.verdict)}")
+    lines.append(f"  {verdict_summary(verdict.verdict, verdict.screen)}")
     if verdict.cwe:
         lines.append(f"  Weaknesses: {', '.join(verdict.cwe)}")
     lines.append(f"  Confidence: {verdict.confidence}")
@@ -155,7 +175,7 @@ def markdown(verdict: Verdict) -> str:
     if verdict.screen:
         lines.append(f"Analysis: {_SCREEN_LINE}.")
         lines.append("")
-    lines.append(verdict_summary(verdict.verdict))
+    lines.append(verdict_summary(verdict.verdict, verdict.screen))
     if verdict.cwe:
         lines.append("")
         lines.append("Weaknesses: " + ", ".join(f"`{c}`" for c in verdict.cwe))

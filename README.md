@@ -9,7 +9,10 @@ The pattern is a confused deputy (CWE-807, CWE-290, CWE-441). A server decides w
 something from a value the caller controls, such as a PID passed as a parameter, and does not impersonate
 the caller first, so the kernel never verifies who is calling. This README calls such a value a
 *wire-supplied identity*, and an API that returns one (for example `RpcServerInqCallAttributes`, whose
-`ClientPID` names the calling process) a *wire-source API*.
+`ClientPID` names the calling process) a *wire-source API*. A client PID is counted as wire-supplied
+because a process id is a weak identity (it names a process, not the caller's security context), not
+because every transport lets the caller choose it: on some transports the RPC runtime fills it in. Its
+lower severity (3, below) reflects that.
 
 The flagger combines two facts from the input: whether any slice node is a wire-supplied identity, and
 whether an impersonation call lies on the deciding path. It reports one of three verdicts, or
@@ -71,9 +74,11 @@ The commands are under the `Plugins > Wire-Identity Trust Flagger` menu.
   verdict for the handler it describes. This is the primary command; the format is under "Fact-file
   format" below.
 - `Plugins > Wire-Identity Trust Flagger > Screen Function for Wire-Identity Trust` checks which APIs the
-  current function calls. A function that calls a wire-source API and no client-impersonation API is
-  reported as `wire-identity-trusted`; any impersonation call is counted as on the deciding path. Use it
-  to pick the handlers worth slicing, then run the fact-file command on a backward slice of each.
+  current function calls directly. A function that calls a wire-source API and no client-impersonation API
+  is reported as `wire-identity-trusted`; any impersonation call is counted as on the deciding path. The
+  screen does not look at how the returned value is used, so its result is the same as an import
+  cross-reference of the wire-source APIs split by whether the function also calls an impersonation API.
+  Use it to pick the handlers worth slicing, then run the fact-file command on a backward slice of each.
 - `Plugins > Wire-Identity Trust Flagger > Show Source-Kind Reference` lists the recognized source kinds
   with their category and severity.
 
@@ -144,6 +149,14 @@ decision site is the function entry, and a `high` or `medium` confidence is lowe
   therefore reported as `impersonation-guarded`, and a screen `no-wire-identity` only means no wire-source API
   call was found. Screen reports and warnings say they came from the screen, and the handler comment reads
   `[wire-identity-trust] screen: ...`.
+- The screen sees only the function's direct callees. An impersonation made inside a helper the function
+  calls is not seen, so such a function is still reported as `wire-identity-trusted`. On real Windows
+  service DLLs this happened for a few of the screen's `wire-identity-trusted` rows.
+- The screen does not check whether a wire-source result reaches an authorization decision. On real
+  Windows service DLLs many screen `wire-identity-trusted` rows were functions that compare a caller-passed
+  PID against the RPC client PID (the verification itself), only store or log the PID, or read other call
+  attributes such as the protocol sequence. Treat every screen row, and its CWE ids, as a candidate to
+  slice, not as a finding.
 - A `wire-identity-trusted` verdict marks a handler to test. It does not prove the handler is exploitable.
 - Caps: a slice longer than 100000 nodes or more than 100000 impersonation sites is processed up to the cap, a
   warning is recorded, and the counts say "at least N"; data is never silently dropped. When the truncation

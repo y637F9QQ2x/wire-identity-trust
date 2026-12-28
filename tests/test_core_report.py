@@ -195,3 +195,25 @@ def test_local_client_pid_source_is_not_labelled_as_rpcserverinqcallattributes()
     assert "I_RpcBindingInqLocalClientPID" in data["wire_identity_source"]["detail"]
     assert "I_RpcBindingInqLocalClientPID" in plaintext(result)
     assert "(RPC client PID (RpcServerInqCallAttributes / I\\_RpcBindingInqLocalClientPID))" in markdown(result)
+
+
+def test_screen_summary_makes_no_decision_level_claim():
+    # Regression: a screen row only knows which APIs the function calls directly. On real files the screen
+    # flags functions that merely verify a caller-passed PID, store it or trace it, so its summary must not
+    # say the authorization decision trusts the identity or that no impersonation reaches the decision site.
+    trusted = flag(screen_facts("f", 0x1000, [("RpcServerInqCallAttributesW", 0x1010)]))
+    guarded = flag(screen_facts("f", 0x1000, [("RpcServerInqCallAttributesW", 0x1010),
+                                              ("RpcImpersonateClient", 0x1020)]))
+    none = flag(screen_facts("f", 0x1000, [("CloseHandle", 0x1010)]))
+    assert trusted.verdict == WIRE_IDENTITY_TRUSTED and trusted.screen
+    assert guarded.verdict == "impersonation-guarded" and none.verdict == NO_WIRE_IDENTITY
+    for result in (trusted, guarded, none):
+        summary = to_dict(result)["summary"]
+        assert "call-graph screen" in summary
+        assert "decision trusts" not in summary and "operand" not in summary
+        assert summary in markdown(result) and summary in plaintext(result)
+    assert "does not show that an authorization decision uses the value" in to_dict(trusted)["summary"]
+    # The fact-file wording is unchanged, and the one-argument call still gives it.
+    precise = to_dict(flag(FLAGGED))["summary"]
+    assert precise == verdict_summary(WIRE_IDENTITY_TRUSTED)
+    assert "trusts a wire-supplied identity" in precise
